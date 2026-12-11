@@ -73,14 +73,7 @@ async function performFetch<T>(
   forceRefresh: boolean,
 ): Promise<T> {
   const user = auth.currentUser;
-  let token = '';
-  if (!user) {
-    token = 'dev-token';
-  }
-
-  if (user) {
-    token = await user.getIdToken(forceRefresh);
-  }
+  const token = user ? await auth.getIdToken(forceRefresh) : 'dev-token';
 
   const headers = {
     'Content-Type': 'application/json',

@@ -73,8 +73,11 @@ class Cloud107Auth {
   /**
    * Retrieves an authentication token for the active session.
    */
-  async getIdToken(): Promise<string> {
-    if (!this.user) {
+  async getIdToken(forceRefresh = false): Promise<string> {
+    if (forceRefresh && this.user) {
+      return this.user.token || 'c107-dev-token';
+    }
+    if (!this.user || !this.user.token) {
       return 'c107-dev-token';
     }
     return this.user.token;
