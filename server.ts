@@ -1,20 +1,12 @@
+import './src/server/env'; // Run environment validation before app/db init
 import express from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { app } from './src/server/app';
-import './src/server/env'; // Run environment validation
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
-import fs from 'fs';
 async function startServer() {
-  app.use((req, res, next) => {
-    fs.appendFileSync(
-      'requests.log',
-      `[${new Date().toISOString()}] ${req.method} ${req.url} ${req.headers.accept}\n`,
-    );
-    next();
-  });
   // Mount Vite middleware for development
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({

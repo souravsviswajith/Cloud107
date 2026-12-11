@@ -50,10 +50,11 @@ export function registerBillingProvider(provider: BillingProvider): void {
 router.get('/', async (req, res, next) => {
   try {
     if (!billingProvider) {
-      return res.status(404).json({
-        success: false,
-        error: {
-          code: 'BILLING_PROVIDER_UNAVAILABLE',
+      return res.json({
+        success: true,
+        data: {
+          providerId: null,
+          connected: false,
           message: 'No billing provider is connected.',
         },
       });
