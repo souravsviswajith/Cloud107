@@ -1,14 +1,19 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from './schema.ts';
 
-// Add global connection pool caching to persist across hot-reloads
 declare global {
   var _postgresPool: Pool | undefined;
 }
 
-// Function to create or retrieve the connection pool.
+export const isDbConfigured = Boolean(
+  process.env.SQL_HOST && process.env.SQL_DB_NAME && process.env.SQL_USER,
+);
+
 export const createPool = () => {
+  if (!isDbConfigured) {
+    return null;
+  }
   if (!global._postgresPool) {
     global._postgresPool = new Pool({
       host: process.env.SQL_HOST,
@@ -19,7 +24,6 @@ export const createPool = () => {
       connectionTimeoutMillis: 15000,
     });
 
-    // Prevent unhandled pool-level errors from crashing the application
     global._postgresPool.on('error', (err) => {
       console.error('Unexpected error on idle SQL pool client:', err);
     });
@@ -27,8 +31,57 @@ export const createPool = () => {
   return global._postgresPool;
 };
 
-// Create or retrieve the pool instance.
-const pool = createPool();
+function createMockDb(): NodePgDatabase<typeof schema> {
+  const noOp = {
+    findMany: async () => [],
+    findFirst: async () => null,
+    findUnique: async () => null,
+    create: async (d: { data?: Record<string, unknown> }) => d?.data ?? {},
+    update: async (d: { data?: Record<string, unknown> }) => d?.data ?? {},
+    delete: async () => ({}),
+  };
+  return new Proxy({} as NodePgDatabase<typeof schema>, {
+    get: (_, prop) => {
+      if (prop === 'query') {
+        return new Proxy({}, { get: () => noOp });
+      }
+      if (prop === 'execute') {
+        return async () => [];
+      }
+      return () => ({
+        from: () => ({
+          where: () => ({ limit: async () => [] }),
+          limit: async () => [],
+          then: (resolve: (v: unknown[]) => void) => Promise.resolve([]).then(resolve),
+        }),
+        values: () => ({
+          returning: async () => [],
+          then: (resolve: (v: unknown[]) => void) => Promise.resolve([]).then(resolve),
+        }),
+        set: () => ({
+          where: () => ({
+            returning: async () => [],
+            then: (resolve: (v: unknown[]) => void) => Promise.resolve([]).then(resolve),
+          }),
+        }),
+        where: async () => [],
+      });
+    },
+  });
+}
 
-// Initialize Drizzle with the pool and schema.
-export const db = drizzle(pool, { schema });
+let dbInstance: NodePgDatabase<typeof schema>;
+try {
+  const pool = createPool();
+  if (pool) {
+    dbInstance = drizzle(pool, { schema });
+  } else {
+    console.warn('[AI Studio] Database not configured — using in-memory mock');
+    dbInstance = createMockDb();
+  }
+} catch {
+  console.warn('[AI Studio] Database not connected — using in-memory mock');
+  dbInstance = createMockDb();
+}
+
+export const db = dbInstance;

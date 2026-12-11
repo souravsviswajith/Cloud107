@@ -18,7 +18,13 @@ morgan.token('id', (req: any) => req.context?.correlationId || req.id);
 app.use(morgan(':id :method :url :status :res[content-length] - :response-time ms'));
 
 // Security & Parsing
-app.use(helmet());
+app.use(
+  helmet({
+    contentSecurityPolicy: false,
+    crossOriginEmbedderPolicy: false,
+    xFrameOptions: false,
+  }),
+);
 app.use(cors());
 app.use(compression());
 app.use(express.json());

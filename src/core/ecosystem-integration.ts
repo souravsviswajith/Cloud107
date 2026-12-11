@@ -15,7 +15,7 @@ const integrationCapabilitySchema = z.object({
 
 export const ecosystemIntegrationSchema = z.object({
   schemaVersion: z.literal(1),
-  id: z.string().regex(/^[a-z][a-z0-9.-]+$/),
+  id: z.string().regex(/^[a-z0-9][a-z0-9.-]+$/),
   name: z.string().min(1),
   repository: z.string().url(),
   license: z.string().min(1),

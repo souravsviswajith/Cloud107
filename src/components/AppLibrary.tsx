@@ -67,7 +67,6 @@ export function AppLibrary({ vm, onBack, onLaunchApp }: AppLibraryProps) {
       onLaunchApp(app);
     } catch (error) {
       console.error('Failed to launch application', error);
-      alert('Failed to launch application: ' + (error as Error).message);
     }
   };
 

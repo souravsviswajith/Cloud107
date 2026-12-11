@@ -9,6 +9,8 @@ import { schedulingRouter } from './scheduling';
 import { capabilitiesRouter, invocationsRouter } from './capabilities';
 import { aiRouter } from './ai';
 import { ecosystemRouter } from './ecosystem';
+import billingRouter from './billing';
+import updatesRouter from './updates';
 
 const router = Router();
 
@@ -23,5 +25,7 @@ router.use('/107/capabilities', capabilitiesRouter);
 router.use('/107/invocations', invocationsRouter);
 router.use('/107/ecosystem', ecosystemRouter);
 router.use('/ai', aiRouter);
+router.use('/billing', billingRouter);
+router.use('/updates', updatesRouter);
 
 export default router;

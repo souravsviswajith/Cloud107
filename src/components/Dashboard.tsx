@@ -297,7 +297,7 @@ export function Dashboard({ onLaunchDesktop, onLaunchAppLibrary }: DashboardProp
                 </div>
 
                 <div className="grid grid-cols-3 gap-6">
-                  <section className={`${liquidGlass} rounded-xl p-5`}>
+                  <section className="bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] rounded-xl p-5">
                     <div className="flex items-center justify-between mb-3">
                       <h2 className="text-xs font-semibold text-neutral-500 uppercase tracking-wider">Live Bill</h2>
                       <span className="text-[10px] uppercase tracking-wider text-neutral-600">Provider</span>

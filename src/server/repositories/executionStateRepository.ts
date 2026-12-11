@@ -1,4 +1,4 @@
-import { db } from '../../db';
+import { db, isDbConfigured } from '../../db';
 import { executionPlans, processExecutions } from '../../db/schema';
 import { eq } from 'drizzle-orm';
 import type { ExecutionPlan } from '../../core/execution-plan';
@@ -12,8 +12,15 @@ export interface StoredProcessExecution {
   duration: number;
 }
 
+const memoryPlans = new Map<string, ExecutionPlan>();
+const memoryExecutions = new Map<string, StoredProcessExecution[]>();
+
 export class ExecutionStateRepository {
   async createPlan(plan: ExecutionPlan): Promise<ExecutionPlan> {
+    if (!isDbConfigured) {
+      memoryPlans.set(plan.planId, plan);
+      return plan;
+    }
     const record = await db
       .insert(executionPlans)
       .values({
@@ -27,6 +34,9 @@ export class ExecutionStateRepository {
   }
 
   async findPlanById(id: string): Promise<ExecutionPlan | null> {
+    if (!isDbConfigured) {
+      return memoryPlans.get(id) ?? null;
+    }
     const records = await db
       .select({ s2: executionPlans.s2 })
       .from(executionPlans)
@@ -40,6 +50,12 @@ export class ExecutionStateRepository {
     planId: string,
     result: StoredProcessExecution,
   ): Promise<StoredProcessExecution> {
+    if (!isDbConfigured) {
+      const list = memoryExecutions.get(planId) ?? [];
+      list.push(result);
+      memoryExecutions.set(planId, list);
+      return result;
+    }
     const record = await db
       .insert(processExecutions)
       .values({
@@ -55,6 +71,15 @@ export class ExecutionStateRepository {
   }
 
   async findByWorkloadId(workloadId: string): Promise<StoredProcessExecution[]> {
+    if (!isDbConfigured) {
+      const results: StoredProcessExecution[] = [];
+      for (const plan of memoryPlans.values()) {
+        if (plan.workloadId === workloadId) {
+          results.push(...(memoryExecutions.get(plan.planId) ?? []));
+        }
+      }
+      return results;
+    }
     const plans = await db
       .select({ id: executionPlans.id })
       .from(executionPlans)
