@@ -1,10 +1,19 @@
-import { db } from '../../db';
+import { db, isDbConfigured } from '../../db';
 import { workloads } from '../../db/schema';
 import { eq } from 'drizzle-orm';
 import type { WorkloadRepresentation } from '../../core/workload';
 
+const memoryWorkloads = new Map<string, WorkloadRepresentation>();
+
 export class WorkloadStateRepository {
   async create(workload: WorkloadRepresentation): Promise<WorkloadRepresentation> {
+    if (!isDbConfigured) {
+      if (memoryWorkloads.has(workload.identity.id)) {
+        throw new Error('duplicate key value violates unique constraint');
+      }
+      memoryWorkloads.set(workload.identity.id, workload);
+      return workload;
+    }
     const record = await db
       .insert(workloads)
       .values({
@@ -17,6 +26,9 @@ export class WorkloadStateRepository {
   }
 
   async findById(id: string): Promise<WorkloadRepresentation | null> {
+    if (!isDbConfigured) {
+      return memoryWorkloads.get(id) ?? null;
+    }
     const records = await db
       .select({ s1: workloads.s1 })
       .from(workloads)

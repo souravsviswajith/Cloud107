@@ -13,6 +13,6 @@ declare module 'express-serve-static-core' {
     context: RequestContext;
     // Keeping for backwards compatibility
     user?: { uid: string; email?: string };
-    id?: string;
+    id: string;
   }
 }

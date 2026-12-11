@@ -1,11 +1,16 @@
 import { Router } from 'express';
-import { db } from '../../../db';
+import { db, isDbConfigured } from '../../../db';
 import { sql } from 'drizzle-orm';
 import { successResponse, errorResponse } from '../../utils/response';
 
 export const healthRouter = Router();
 
 healthRouter.get('/', async (req, res) => {
+  if (!isDbConfigured) {
+    res.json(successResponse({ status: 'ok', database: 'mocked' }, req));
+    return;
+  }
+
   try {
     // Check DB connection
     await db.execute(sql`SELECT 1`);

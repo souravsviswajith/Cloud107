@@ -1,6 +1,7 @@
 {
   "format": 1,
   "restore": {
+<<<<<<< HEAD
     "D:\\git repo clone dir\\Cloud107\\Core107\\Core107.Tests.csproj": {}
   },
   "projects": {
@@ -12,12 +13,29 @@
         "projectPath": "D:\\git repo clone dir\\Cloud107\\Core107\\Core107.csproj",
         "packagesPath": "D:\\DevTools\\nuget-packages",
         "outputPath": "D:\\git repo clone dir\\Cloud107\\Core107\\obj\\",
+=======
+    "C:\\107\\Cloud107\\Core107\\Core107.Tests.csproj": {}
+  },
+  "projects": {
+    "C:\\107\\Cloud107\\Core107\\Core107.csproj": {
+      "version": "1.0.0",
+      "restore": {
+        "projectUniqueName": "C:\\107\\Cloud107\\Core107\\Core107.csproj",
+        "projectName": "Core107",
+        "projectPath": "C:\\107\\Cloud107\\Core107\\Core107.csproj",
+        "packagesPath": "C:\\Users\\LENOVO\\.nuget\\packages\\",
+        "outputPath": "C:\\107\\Cloud107\\Core107\\obj\\",
+>>>>>>> c580d031cb95815feb7b2805657797edf4ba7dd0
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
         ],
         "configFilePaths": [
+<<<<<<< HEAD
           "C:\\Users\\swrv7\\AppData\\Roaming\\NuGet\\NuGet.Config",
+=======
+          "C:\\Users\\LENOVO\\AppData\\Roaming\\NuGet\\NuGet.Config",
+>>>>>>> c580d031cb95815feb7b2805657797edf4ba7dd0
           "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
           "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
         ],
@@ -26,7 +44,12 @@
         ],
         "sources": {
           "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
+<<<<<<< HEAD
           "C:\\Program Files\\dotnet\\library-packs": {}
+=======
+          "C:\\Program Files\\dotnet\\library-packs": {},
+          "https://api.nuget.org/v3/index.json": {}
+>>>>>>> c580d031cb95815feb7b2805657797edf4ba7dd0
         },
         "frameworks": {
           "net8.0": {
@@ -45,7 +68,11 @@
           "auditLevel": "low",
           "auditMode": "direct"
         },
+<<<<<<< HEAD
         "SdkAnalysisLevel": "11.0.100"
+=======
+        "SdkAnalysisLevel": "10.0.400"
+>>>>>>> c580d031cb95815feb7b2805657797edf4ba7dd0
       },
       "frameworks": {
         "net8.0": {
@@ -70,6 +97,7 @@
               "privateAssets": "all"
             }
           },
+<<<<<<< HEAD
           "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.101/PortableRuntimeIdentifierGraph.json"
         }
       }
@@ -82,12 +110,30 @@
         "projectPath": "D:\\git repo clone dir\\Cloud107\\Core107\\Core107.Tests.csproj",
         "packagesPath": "D:\\DevTools\\nuget-packages",
         "outputPath": "D:\\git repo clone dir\\Cloud107\\Core107\\obj\\",
+=======
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.401/PortableRuntimeIdentifierGraph.json"
+        }
+      }
+    },
+    "C:\\107\\Cloud107\\Core107\\Core107.Tests.csproj": {
+      "version": "1.0.0",
+      "restore": {
+        "projectUniqueName": "C:\\107\\Cloud107\\Core107\\Core107.Tests.csproj",
+        "projectName": "Core107.Tests",
+        "projectPath": "C:\\107\\Cloud107\\Core107\\Core107.Tests.csproj",
+        "packagesPath": "C:\\Users\\LENOVO\\.nuget\\packages\\",
+        "outputPath": "C:\\107\\Cloud107\\Core107\\obj\\",
+>>>>>>> c580d031cb95815feb7b2805657797edf4ba7dd0
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
         ],
         "configFilePaths": [
+<<<<<<< HEAD
           "C:\\Users\\swrv7\\AppData\\Roaming\\NuGet\\NuGet.Config",
+=======
+          "C:\\Users\\LENOVO\\AppData\\Roaming\\NuGet\\NuGet.Config",
+>>>>>>> c580d031cb95815feb7b2805657797edf4ba7dd0
           "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
           "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
         ],
@@ -96,15 +142,25 @@
         ],
         "sources": {
           "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
+<<<<<<< HEAD
           "C:\\Program Files\\dotnet\\library-packs": {}
+=======
+          "C:\\Program Files\\dotnet\\library-packs": {},
+          "https://api.nuget.org/v3/index.json": {}
+>>>>>>> c580d031cb95815feb7b2805657797edf4ba7dd0
         },
         "frameworks": {
           "net8.0": {
             "framework": "net8.0",
             "targetAlias": "net8.0",
             "projectReferences": {
+<<<<<<< HEAD
               "D:\\git repo clone dir\\Cloud107\\Core107\\Core107.csproj": {
                 "projectPath": "D:\\git repo clone dir\\Cloud107\\Core107\\Core107.csproj"
+=======
+              "C:\\107\\Cloud107\\Core107\\Core107.csproj": {
+                "projectPath": "C:\\107\\Cloud107\\Core107\\Core107.csproj"
+>>>>>>> c580d031cb95815feb7b2805657797edf4ba7dd0
               }
             }
           }
@@ -119,7 +175,11 @@
           "auditLevel": "low",
           "auditMode": "direct"
         },
+<<<<<<< HEAD
         "SdkAnalysisLevel": "11.0.100"
+=======
+        "SdkAnalysisLevel": "10.0.400"
+>>>>>>> c580d031cb95815feb7b2805657797edf4ba7dd0
       },
       "frameworks": {
         "net8.0": {
@@ -155,7 +215,11 @@
               "privateAssets": "all"
             }
           },
+<<<<<<< HEAD
           "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.101/PortableRuntimeIdentifierGraph.json"
+=======
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.401/PortableRuntimeIdentifierGraph.json"
+>>>>>>> c580d031cb95815feb7b2805657797edf4ba7dd0
         }
       }
     }
