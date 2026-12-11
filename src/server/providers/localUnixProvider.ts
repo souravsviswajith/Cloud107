@@ -6,7 +6,7 @@ import * as os from 'os';
 import { exec, spawn } from 'child_process';
 import { promisify } from 'util';
 import { mkdir, copyFile, chmod, readFile, stat } from 'fs/promises';
-import { join } from 'path';
+import { join, basename } from 'path';
 import * as fs from 'fs';
 
 const execAsync = promisify(exec);
@@ -83,7 +83,11 @@ export class LocalUnixProvider implements NodeProvider {
   async stageArtifact(node: CloudNode, workloadId: string, urn: string, sourceFilePath: string): Promise<string> {
     const workloadDir = join(WORKLOAD_BASE_DIR, workloadId);
     await mkdir(workloadDir, { recursive: true });
-    const artifactName = urn.split('/')[1]?.split('@')[0] || 'binary';
+    const rawArtifactName = urn.split('/')[1]?.split('@')[0] || 'binary';
+    const artifactName = basename(rawArtifactName);
+    if (!artifactName || !/^[A-Za-z0-9._-]+$/.test(artifactName)) {
+      throw new Error('Invalid artifact name derived from URN');
+    }
     const stagingPath = join(workloadDir, artifactName);
     const logPath = join(workloadDir, 'output.log');
     await copyFile(sourceFilePath, stagingPath);
