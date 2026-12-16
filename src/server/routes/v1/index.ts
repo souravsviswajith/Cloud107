@@ -11,6 +11,7 @@ import { aiRouter } from './ai';
 import { ecosystemRouter } from './ecosystem';
 import billingRouter from './billing';
 import updatesRouter from './updates';
+import { workspaceAuthRouter } from './workspaceAuthConfig';
 
 const router = Router();
 
@@ -27,5 +28,6 @@ router.use('/107/ecosystem', ecosystemRouter);
 router.use('/ai', aiRouter);
 router.use('/billing', billingRouter);
 router.use('/updates', updatesRouter);
+router.use('/workspace-auth', workspaceAuthRouter);
 
 export default router;
