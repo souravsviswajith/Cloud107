@@ -10,16 +10,18 @@ import {
   Shield,
   Terminal,
   AlertCircle,
+  Globe,
 } from 'lucide-react';
 import { Workspace, WorkspaceState, VmInstance } from '../types';
 import { workspaceApi } from '../lib/apiClient';
+import { WorkspaceIntegrations } from './WorkspaceIntegrations';
 
 interface DashboardProps {
   onLaunchDesktop: (vm: VmInstance) => void;
   onLaunchAppLibrary: (vm: VmInstance) => void;
 }
 
-type ViewMode = 'overview' | 'projects' | 'nodes' | 'operations' | 'terminal' | 'settings';
+type ViewMode = 'overview' | 'projects' | 'nodes' | 'operations' | 'integrations' | 'terminal' | 'settings';
 
 type OperationEvent = {
   id: string;
@@ -220,6 +222,7 @@ export function Dashboard({ onLaunchDesktop, onLaunchAppLibrary }: DashboardProp
     { id: 'projects', label: 'Projects', icon: FolderKanban },
     { id: 'nodes', label: 'Nodes', icon: Server },
     { id: 'operations', label: 'Operations', icon: Activity },
+    { id: 'integrations', label: 'Google Workspace', icon: Globe },
     { id: 'terminal', label: 'Terminal', icon: Terminal },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
@@ -437,6 +440,8 @@ export function Dashboard({ onLaunchDesktop, onLaunchAppLibrary }: DashboardProp
                 </section>
               </>
             )}
+
+            {activeView === 'integrations' && <WorkspaceIntegrations />}
 
             {activeView === 'terminal' && (
               <section>

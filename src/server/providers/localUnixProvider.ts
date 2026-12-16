@@ -6,12 +6,13 @@ import * as os from 'os';
 import { exec, spawn } from 'child_process';
 import { promisify } from 'util';
 import { mkdir, copyFile, chmod, readFile, stat } from 'fs/promises';
-import { join } from 'path';
+import { join, basename, resolve, relative } from 'path';
 import * as fs from 'fs';
 
 const execAsync = promisify(exec);
 const activeWorkloads = new Map<string, Workload>();
 const WORKLOAD_BASE_DIR = join(os.tmpdir(), 'cloud107', 'workloads');
+const ARTIFACT_SOURCE_BASE_DIR = join(os.tmpdir(), 'cloud107', 'artifacts');
 
 export class LocalUnixProvider implements NodeProvider {
   readonly id = 'local-unix-provider';
@@ -83,10 +84,20 @@ export class LocalUnixProvider implements NodeProvider {
   async stageArtifact(node: CloudNode, workloadId: string, urn: string, sourceFilePath: string): Promise<string> {
     const workloadDir = join(WORKLOAD_BASE_DIR, workloadId);
     await mkdir(workloadDir, { recursive: true });
-    const artifactName = urn.split('/')[1]?.split('@')[0] || 'binary';
+    const rawArtifactName = urn.split('/')[1]?.split('@')[0] || 'binary';
+    const artifactName = basename(rawArtifactName);
+    if (!artifactName || !/^[A-Za-z0-9._-]+$/.test(artifactName)) {
+      throw new Error('Invalid artifact name derived from URN');
+    }
     const stagingPath = join(workloadDir, artifactName);
     const logPath = join(workloadDir, 'output.log');
-    await copyFile(sourceFilePath, stagingPath);
+    const allowedSourceRoot = resolve(ARTIFACT_SOURCE_BASE_DIR);
+    const resolvedSourcePath = resolve(allowedSourceRoot, sourceFilePath);
+    const sourceRelativePath = relative(allowedSourceRoot, resolvedSourcePath);
+    if (sourceRelativePath.startsWith('..') || sourceRelativePath === '' || sourceRelativePath.startsWith('/')) {
+      throw new Error('Invalid source file path');
+    }
+    await copyFile(resolvedSourcePath, stagingPath);
     await chmod(stagingPath, 0o755);
     activeWorkloads.set(workloadId, {
       id: workloadId,
