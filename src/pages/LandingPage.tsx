@@ -10,14 +10,16 @@ import { Footer } from '../components/landing/Footer';
 
 export function LandingPage({
   onLaunch,
+  onSignIn,
   launchState = 'idle',
 }: {
   onLaunch: () => void;
+  onSignIn?: () => void;
   launchState?: string;
 }) {
   return (
     <div className="min-h-screen bg-[#0A0A0A] font-sans selection:bg-blue-500/30 selection:text-white">
-      <Navbar onLaunch={onLaunch} launchState={launchState} />
+      <Navbar onLaunch={onLaunch} onSignIn={onSignIn} launchState={launchState} />
       <main>
         <Hero onLaunch={onLaunch} launchState={launchState} />
         <WorkspacePreview />

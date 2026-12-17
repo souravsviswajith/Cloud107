@@ -1,0 +1,157 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all unspecified paths by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role == 'operator'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceProfile(data, userId, workspaceId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'region', 'cpuCores', 'memoryGb', 'notes', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'region', 'cpuCores', 'memoryGb', 'notes', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == workspaceId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80 && data.name.matches('^[a-zA-Z0-9 ._-]+$')
+        && data.region in ['asia-south1', 'us-central1', 'europe-west1', 'local-node']
+        && data.cpuCores is int && data.cpuCores >= 1 && data.cpuCores <= 64
+        && data.memoryGb is int && data.memoryGb >= 1 && data.memoryGb <= 256
+        && data.notes is string && data.notes.size() <= 500
+        && data.status in ['ready', 'stopped', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data, userId, activityId) {
+      return data.keys().hasAll(['id', 'ownerId', 'action', 'target', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'action', 'target', 'status', 'createdAt'])
+        && isValidId(data.id)
+        && data.id == activityId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 100
+        && data.target is string && data.target.size() >= 1 && data.target.size() <= 100
+        && data.status in ['Completed', 'Running', 'Failed']
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      // PII isolated strictly to the owner; collection-wide list is forbidden
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']);
+
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+
+      // Master Gate: user parent document must exist
+      match /workspaces/{workspaceId} {
+        allow get: if isValidId(userId) && isValidId(workspaceId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(workspaceId)
+          && isOwner(userId)
+          && isValidWorkspaceProfile(incoming(), userId, workspaceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(workspaceId)
+          && isOwner(userId)
+          && isValidWorkspaceProfile(incoming(), userId, workspaceId)
+          && existing().status != 'archived'
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Edit environment configuration & notes
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'region', 'cpuCores', 'memoryGb', 'notes', 'updatedAt']) ||
+            // Action: Transition lifecycle status
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(workspaceId) && isOwner(userId);
+      }
+
+      match /activity/{activityId} {
+        allow get: if isValidId(userId) && isValidId(activityId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(activityId)
+          && isOwner(userId)
+          && isValidActivityLog(incoming(), userId, activityId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(activityId) && isOwner(userId);
+      }
+    }
+  }
+}

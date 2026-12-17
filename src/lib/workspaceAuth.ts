@@ -1,6 +1,4 @@
-import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
 import {
-  getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
@@ -8,6 +6,7 @@ import {
   type Auth,
   type User,
 } from 'firebase/auth';
+import { ensureFirebaseServices } from './firebase';
 
 export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/drive',
@@ -41,18 +40,7 @@ export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/gmail.settings.sharing',
 ] as const;
 
-interface RuntimeFirebaseConfig {
-  apiKey: string;
-  authDomain: string;
-  projectId: string;
-  storageBucket?: string;
-  messagingSenderId?: string;
-  appId?: string;
-}
-
-let app: FirebaseApp | null = null;
 let firebaseAuth: Auth | null = null;
-let authInitPromise: Promise<Auth> | null = null;
 const provider = new GoogleAuthProvider();
 
 for (const scope of WORKSPACE_SCOPES) {
@@ -63,61 +51,11 @@ for (const scope of WORKSPACE_SCOPES) {
 let isSigningIn = false;
 let cachedAccessToken: string | null = null;
 
-function readBuildTimeEnvConfig(): RuntimeFirebaseConfig | null {
-  const apiKey = import.meta.env.VITE_FIREBASE_API_KEY?.trim();
-  const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID?.trim();
-  if (!apiKey || !projectId) {
-    return null;
-  }
-  return {
-    apiKey,
-    projectId,
-    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || `${projectId}.firebaseapp.com`,
-    storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET?.trim() || undefined,
-    messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID?.trim() || undefined,
-    appId: import.meta.env.VITE_FIREBASE_APP_ID?.trim() || undefined,
-  };
-}
-
-async function fetchRuntimeConfig(): Promise<RuntimeFirebaseConfig> {
-  const envConfig = readBuildTimeEnvConfig();
-  if (envConfig) {
-    return envConfig;
-  }
-
-  const response = await fetch('/api/v1/workspace-auth/config', {
-    cache: 'no-store',
-  });
-  const payload = (await response.json().catch(() => null)) as {
-    success?: boolean;
-    data?: RuntimeFirebaseConfig;
-    error?: string;
-  } | null;
-
-  if (!response.ok || !payload?.success || !payload.data?.apiKey || !payload.data?.projectId) {
-    throw new Error(
-      payload?.error ||
-        'Google Workspace sign-in is not configured. Set FIREBASE_* environment variables or add firebase-applet-config.json on the server.',
-    );
-  }
-
-  return payload.data;
-}
-
 async function ensureFirebaseAuth(): Promise<Auth> {
   if (firebaseAuth) return firebaseAuth;
-  if (!authInitPromise) {
-    authInitPromise = (async () => {
-      const config = await fetchRuntimeConfig();
-      app = getApps().length ? getApp() : initializeApp(config);
-      firebaseAuth = getAuth(app);
-      return firebaseAuth;
-    })().catch((error) => {
-      authInitPromise = null;
-      throw error;
-    });
-  }
-  return authInitPromise;
+  const { auth } = await ensureFirebaseServices();
+  firebaseAuth = auth;
+  return firebaseAuth;
 }
 
 export function initWorkspaceAuth(

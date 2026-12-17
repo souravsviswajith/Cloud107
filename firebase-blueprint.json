@@ -1,0 +1,178 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Cloud107 operator profile stored under private owner isolation.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the operator."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "description": "Verified Google account email address."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Operator display name."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["operator"],
+          "description": "Assigned role (locked to operator on self-registration)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "WorkspaceProfile": {
+      "title": "WorkspaceProfile",
+      "description": "Cloud-synced workspace environment specification owned by an authenticated operator.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique workspace profile identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the workspace owner."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9 ._-]+$",
+          "description": "Human-readable workspace name."
+        },
+        "region": {
+          "type": "string",
+          "enum": ["asia-south1", "us-central1", "europe-west1", "local-node"],
+          "description": "Target region or local node label."
+        },
+        "cpuCores": {
+          "type": "integer",
+          "description": "Allocated vCPU count (1 to 64)."
+        },
+        "memoryGb": {
+          "type": "integer",
+          "description": "Allocated memory in GB (1 to 256)."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Operator notes for this workspace profile."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ready", "stopped", "archived"],
+          "description": "Lifecycle status of the workspace profile."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace profile was last updated."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "region",
+        "cpuCores",
+        "memoryGb",
+        "notes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable operator audit event recorded in Firestore.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique activity event identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the operator."
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Action summary."
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Target workspace or node."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Completed", "Running", "Failed"],
+          "description": "Operation status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the activity was logged."
+        }
+      },
+      "required": ["id", "ownerId", "action", "target", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private operator profile document isolated to the authenticated owner."
+    },
+    "/users/{userId}/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/WorkspaceProfile" },
+      "description": "Cloud-synced workspace environment profiles belonging to the owner."
+    },
+    "/users/{userId}/activity/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable operator activity events belonging to the owner."
+    }
+  }
+}

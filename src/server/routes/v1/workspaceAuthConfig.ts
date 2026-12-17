@@ -6,6 +6,7 @@ export interface FirebaseClientConfig {
   apiKey: string;
   authDomain: string;
   projectId: string;
+  firestoreDatabaseId?: string;
   storageBucket?: string;
   messagingSenderId?: string;
   appId?: string;
@@ -27,6 +28,10 @@ export function resolveFirebaseClientConfig(
         env.FIREBASE_AUTH_DOMAIN?.trim() ||
         env.VITE_FIREBASE_AUTH_DOMAIN?.trim() ||
         `${envProjectId}.firebaseapp.com`,
+      firestoreDatabaseId:
+        env.FIREBASE_FIRESTORE_DATABASE_ID?.trim() ||
+        env.VITE_FIREBASE_FIRESTORE_DATABASE_ID?.trim() ||
+        undefined,
       storageBucket:
         env.FIREBASE_STORAGE_BUCKET?.trim() ||
         env.VITE_FIREBASE_STORAGE_BUCKET?.trim() ||
@@ -47,6 +52,7 @@ export function resolveFirebaseClientConfig(
         apiKey: parsed.apiKey.trim(),
         projectId: parsed.projectId.trim(),
         authDomain: parsed.authDomain?.trim() || `${parsed.projectId.trim()}.firebaseapp.com`,
+        firestoreDatabaseId: parsed.firestoreDatabaseId?.trim() || undefined,
         storageBucket: parsed.storageBucket?.trim() || undefined,
         messagingSenderId: parsed.messagingSenderId?.trim() || undefined,
         appId: parsed.appId?.trim() || undefined,

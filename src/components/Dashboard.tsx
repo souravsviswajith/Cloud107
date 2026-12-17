@@ -15,6 +15,8 @@ import {
 import { Workspace, WorkspaceState, VmInstance } from '../types';
 import { workspaceApi } from '../lib/apiClient';
 import { WorkspaceIntegrations } from './WorkspaceIntegrations';
+import { CloudProfilesPanel } from './CloudProfilesPanel';
+import { useFirebaseAuth } from './AuthProvider';
 
 interface DashboardProps {
   onLaunchDesktop: (vm: VmInstance) => void;
@@ -43,6 +45,15 @@ function mapWorkspace(ws: Workspace): VmInstance {
 }
 
 export function Dashboard({ onLaunchDesktop, onLaunchAppLibrary }: DashboardProps) {
+  const {
+    firebaseUser,
+    firebaseConfigured,
+    projectId,
+    firestoreDatabaseId,
+    signInBusy,
+    signInWithGoogle,
+    signOutFirebase,
+  } = useFirebaseAuth();
   const [activeView, setActiveView] = useState<ViewMode>('overview');
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [loading, setLoading] = useState(true);
@@ -198,16 +209,16 @@ export function Dashboard({ onLaunchDesktop, onLaunchAppLibrary }: DashboardProp
     const label = action === 'start' ? 'Start workspace' : 'Stop workspace';
     const operationId = crypto.randomUUID();
     setOperations((current) => [
-      { id: operationId, name: label, status: 'Running', node: node.name, time: 'Just now' },
+      { id: operationId, name: label, status: 'Running' as const, node: node.name, time: 'Just now' },
       ...current,
     ].slice(0, 30));
     try {
       if (action === 'start') await workspaceApi.startWorkspace(node.id);
       else await workspaceApi.stopWorkspace(node.id);
-      setOperations((current) => current.map((op) => op.id === operationId ? { ...op, status: 'Completed' } : op));
+      setOperations((current) => current.map((op) => op.id === operationId ? { ...op, status: 'Completed' as const } : op));
       await refresh();
     } catch {
-      setOperations((current) => current.map((op) => op.id === operationId ? { ...op, status: 'Failed' } : op));
+      setOperations((current) => current.map((op) => op.id === operationId ? { ...op, status: 'Failed' as const } : op));
     }
   };
 
@@ -262,11 +273,31 @@ export function Dashboard({ onLaunchDesktop, onLaunchAppLibrary }: DashboardProp
           })}
         </nav>
 
-        <div className="p-4 border-t border-white/5">
-          <div className="flex items-center gap-2 text-xs text-neutral-500">
-            <Shield size={12} />
-            Sovereign Identity
+        <div className="p-4 border-t border-white/5 space-y-2">
+          <div className="flex items-center gap-2 text-xs text-neutral-400">
+            <Shield size={12} className={firebaseUser ? 'text-emerald-400' : 'text-neutral-500'} />
+            <span className="truncate">
+              {firebaseUser ? firebaseUser.email || firebaseUser.displayName : 'Local Operator'}
+            </span>
           </div>
+          {firebaseUser ? (
+            <button
+              type="button"
+              onClick={() => void signOutFirebase()}
+              className="text-[11px] text-neutral-500 hover:text-white"
+            >
+              Sign out Firebase
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={signInBusy || !firebaseConfigured}
+              onClick={() => void signInWithGoogle()}
+              className="text-[11px] text-blue-400 hover:text-blue-300 disabled:opacity-50"
+            >
+              {signInBusy ? 'Signing in…' : 'Sign in with Google'}
+            </button>
+          )}
         </div>
       </aside>
 
@@ -338,6 +369,8 @@ export function Dashboard({ onLaunchDesktop, onLaunchAppLibrary }: DashboardProp
                     {operations.length === 0 && <p className="text-sm text-neutral-600">No activity recorded in this session.</p>}
                   </div>
                 </section>
+
+                <CloudProfilesPanel />
               </>
             )}
 
@@ -488,7 +521,58 @@ export function Dashboard({ onLaunchDesktop, onLaunchAppLibrary }: DashboardProp
                   <div className="space-y-5 text-sm">
                     <div><div className="text-neutral-500 mb-1">Environment Name</div><div className="text-neutral-200">Cloud107</div></div>
                     <div><div className="text-neutral-500 mb-1">Execution</div><div className="text-neutral-200">Local Execution</div></div>
-                    {settingsSection === 'Updates' ? (
+                    {settingsSection === 'Identity' ? (
+                      <>
+                        <div>
+                          <div className="text-neutral-500 mb-1">Firebase Status</div>
+                          <div className="text-neutral-200">
+                            {firebaseUser
+                              ? `Signed in as ${firebaseUser.email || firebaseUser.displayName}`
+                              : firebaseConfigured
+                                ? 'Configured (Local Operator session active)'
+                                : 'Not configured'}
+                          </div>
+                        </div>
+                        {projectId && (
+                          <div>
+                            <div className="text-neutral-500 mb-1">Firebase Project</div>
+                            <div className="text-neutral-200 font-mono text-xs">{projectId}</div>
+                          </div>
+                        )}
+                        {firestoreDatabaseId && (
+                          <div>
+                            <div className="text-neutral-500 mb-1">Firestore Database</div>
+                            <div className="text-neutral-200 font-mono text-xs">{firestoreDatabaseId}</div>
+                          </div>
+                        )}
+                        <div>
+                          <div className="text-neutral-500 mb-1">Credential Storage</div>
+                          <div className="text-neutral-400 text-xs">
+                            Credentials are kept in gitignored <code className="text-neutral-200">firebase-applet-config.json</code> or server env variables.
+                          </div>
+                        </div>
+                        <div className="pt-2">
+                          {firebaseUser ? (
+                            <button
+                              type="button"
+                              onClick={() => void signOutFirebase()}
+                              className="rounded-md border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-neutral-200 hover:bg-white/10"
+                            >
+                              Sign out Google Account
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={signInBusy || !firebaseConfigured}
+                              onClick={() => void signInWithGoogle()}
+                              className="rounded-md bg-white px-3 py-1.5 text-xs font-medium text-black hover:bg-neutral-200 disabled:opacity-50"
+                            >
+                              {signInBusy ? 'Signing in…' : 'Sign in with Google'}
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    ) : settingsSection === 'Updates' ? (
                       updateStatus ? (
                         <>
                           <div><div className="text-neutral-500 mb-1">Current Version</div><div className="text-neutral-200">v{updateStatus.currentVersion}</div></div>

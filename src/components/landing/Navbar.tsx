@@ -6,9 +6,11 @@ import { motion, AnimatePresence } from 'motion/react';
 
 export function Navbar({
   onLaunch,
+  onSignIn,
   launchState = 'idle',
 }: {
   onLaunch: () => void;
+  onSignIn?: () => void;
   launchState?: string;
 }) {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -46,12 +48,16 @@ export function Navbar({
           {/* Desktop Navigation */}
           <nav className="hidden md:flex items-center gap-6">
             <a
-              href="#"
+              href="#features"
               className="text-sm font-medium text-neutral-400 hover:text-white transition-colors"
             >
               Documentation
             </a>
-            <button className="text-sm font-medium text-neutral-400 hover:text-white transition-colors">
+            <button
+              type="button"
+              onClick={onSignIn ?? onLaunch}
+              className="text-sm font-medium text-neutral-400 hover:text-white transition-colors"
+            >
               Sign In
             </button>
             <Button variant="primary" size="sm" onClick={onLaunch} disabled={isLaunching}>
@@ -80,10 +86,16 @@ export function Navbar({
             className="md:hidden overflow-hidden bg-[#0A0A0A] border-b border-white/10"
           >
             <div className="px-6 py-4 flex flex-col gap-4">
-              <a href="#" className="text-sm font-medium text-neutral-300">
+              <a href="#features" className="text-sm font-medium text-neutral-300">
                 Documentation
               </a>
-              <button className="text-sm font-medium text-neutral-300 text-left">Sign In</button>
+              <button
+                type="button"
+                onClick={onSignIn ?? onLaunch}
+                className="text-sm font-medium text-neutral-300 text-left"
+              >
+                Sign In
+              </button>
               <Button
                 variant="primary"
                 className="w-full mt-2"

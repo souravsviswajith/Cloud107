@@ -7,5 +7,12 @@ coverage/
 .env*
 !.env.example
 firebase-applet-config.json
+firebase-applet-config.*.json
+!firebase-applet-config.example.json
+firebase-debug.log*
+firestore-debug.log*
+.firebase/
+*firebase-adminsdk*.json
+serviceAccountKey*.json
 .c107/
 requests.log

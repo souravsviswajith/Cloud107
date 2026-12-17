@@ -15,7 +15,11 @@ app.use(requestContextMiddleware);
 // Configure Morgan for logging with correlation ID
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 morgan.token('id', (req: any) => req.context?.correlationId || req.id);
-app.use(morgan(':id :method :url :status :res[content-length] - :response-time ms'));
+app.use(
+  morgan(':id :method :url :status :res[content-length] - :response-time ms', {
+    skip: (req) => !(req.url || '').startsWith('/api'),
+  }),
+);
 
 // Security & Parsing
 app.use(

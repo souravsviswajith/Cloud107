@@ -6,6 +6,11 @@ dist
 .env.*
 !.env.example
 firebase-applet-config.json
+firebase-applet-config.*.json
+!firebase-applet-config.example.json
+*firebase-adminsdk*.json
+serviceAccountKey*.json
+.firebase
 *.log
 npm-debug.log*
 .DS_Store
