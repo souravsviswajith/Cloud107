@@ -4,15 +4,5 @@
   "success": true,
   "projectFilePath": "D:\\git repo clone dir\\Cloud107\\Core107\\Core107.csproj",
   "expectedPackageFiles": [],
-  "logs": [
-    {
-      "code": "Undefined",
-      "level": "Warning",
-      "message": "Problem reading the cache file D:\\git repo clone dir\\Cloud107\\Core107\\obj\\project.nuget.cache : '<' is an invalid start of a property name. Expected a '\"'. Path: $ | LineNumber: 2 | BytePositionInLine: 0.",
-      "projectPath": "D:\\git repo clone dir\\Cloud107\\Core107\\Core107.csproj",
-      "warningLevel": 1,
-      "filePath": "D:\\git repo clone dir\\Cloud107\\Core107\\Core107.csproj",
-      "targetGraphs": []
-    }
-  ]
+  "logs": []
 }
