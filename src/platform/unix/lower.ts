@@ -13,10 +13,9 @@ export function lowerToUnixProcess(plan: ExecutionPlan): UnixProcessSpec {
   return {
     executable: execution.executablePath,
     argv: [execution.executablePath, ...execution.arguments],
-    environ: {
-      ...process.env,
-      ...execution.environment,
-    } as Record<string, string>,
+    // Only explicitly declared workload variables cross the process boundary.
+    // Host process credentials and configuration are never inherited by default.
+    environ: { ...execution.environment },
     cwd: execution.workingDirectory || process.cwd(),
     stdio: {
       stdin: 'pipe',
@@ -27,9 +26,6 @@ export function lowerToUnixProcess(plan: ExecutionPlan): UnixProcessSpec {
       memoryLimit: execution.constraints.memoryLimit,
       cpuCores: execution.constraints.cpuCores,
       timeout: execution.constraints.timeoutSeconds,
-    },
-    hints: {
-      closeOnExec: true,
     },
   };
 }
