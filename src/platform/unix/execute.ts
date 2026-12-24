@@ -18,11 +18,6 @@ function validateExecutablePath(executable: string): string {
   return normalized;
 }
 
-function toSpawnStdio(mode: UnixProcessSpec['stdio'][keyof UnixProcessSpec['stdio']]): SpawnOptions['stdio'] extends (infer T)[] ? T : never {
-  if (mode === 'null') return 'ignore';
-  return mode;
-}
-
 export interface ProcessExecution {
   pid: number;
   exitCode: number | null;
@@ -46,9 +41,8 @@ export async function executeUnixProcess(
       }
     };
 
-    // These values are currently descriptive inputs only. Failing closed is
-    // safer than silently claiming to enforce limits that this executor does
-    // not implement.
+    // This executor does not enforce CPU or memory limits. Reject plans that
+    // request them instead of silently running without the requested limits.
     if (spec.resources.memoryLimit !== undefined || spec.resources.cpuCores !== undefined) {
       reject(new Error('Unix process execution cannot enforce memoryLimit or cpuCores; use an isolated provider.'));
       return;
@@ -60,9 +54,9 @@ export async function executeUnixProcess(
       cwd: spec.cwd,
       env: spec.environ,
       stdio: [
-        toSpawnStdio(spec.stdio.stdin),
-        toSpawnStdio(spec.stdio.stdout),
-        toSpawnStdio(spec.stdio.stderr),
+        spec.stdio.stdin === 'null' ? 'ignore' : spec.stdio.stdin,
+        spec.stdio.stdout === 'null' ? 'ignore' : spec.stdio.stdout,
+        spec.stdio.stderr === 'null' ? 'ignore' : spec.stdio.stderr,
       ],
     } satisfies SpawnOptions);
 
