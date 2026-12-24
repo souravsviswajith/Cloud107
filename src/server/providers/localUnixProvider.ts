@@ -3,16 +3,24 @@ import { CloudNode } from '../types/node';
 import { Capability } from '../types/capability';
 import { Workload } from '../types/workload';
 import * as os from 'os';
-import { exec, spawn } from 'child_process';
-import { promisify } from 'util';
+import { spawn } from 'child_process';
 import { mkdir, copyFile, chmod, readFile, stat } from 'fs/promises';
 import { join, basename, resolve, relative } from 'path';
 import * as fs from 'fs';
 
-const execAsync = promisify(exec);
 const activeWorkloads = new Map<string, Workload>();
 const WORKLOAD_BASE_DIR = join(os.tmpdir(), 'cloud107', 'workloads');
 const ARTIFACT_SOURCE_BASE_DIR = join(os.tmpdir(), 'cloud107', 'artifacts');
+
+const WORKLOAD_ENVIRONMENT = Object.freeze({
+  PATH: '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
+  LANG: 'C',
+  LC_ALL: 'C',
+});
+
+export function createWorkloadEnvironment(): NodeJS.ProcessEnv {
+  return { ...WORKLOAD_ENVIRONMENT };
+}
 
 export class LocalUnixProvider implements NodeProvider {
   readonly id = 'local-unix-provider';
@@ -44,21 +52,6 @@ export class LocalUnixProvider implements NodeProvider {
         writable: false,
         schema: { type: 'number' }
       },
-      {
-        id: 'process.execute',
-        version: '1.0',
-        name: 'Execute Native Command',
-        description: 'Executes a command using the native OS shell',
-        type: 'action',
-        readable: false,
-        writable: true,
-        schema: {
-          type: 'object',
-          properties: { command: { type: 'string' } },
-          required: ['command']
-        },
-        constraints: { privileged: true }
-      }
     ];
   }
 
@@ -66,17 +59,7 @@ export class LocalUnixProvider implements NodeProvider {
     if (capability.id === 'resource.cpu') return { value: os.loadavg() };
     if (capability.id === 'resource.memory') return { value: os.freemem(), total: os.totalmem() };
     if (capability.id === 'process.execute') {
-      const payload = input as Record<string, unknown>;
-      if (!payload || typeof payload.command !== 'string') {
-        throw new Error("Invalid payload: 'command' must be a string.");
-      }
-      try {
-        const { stdout, stderr } = await execAsync(payload.command);
-        return { success: true, stdout: stdout.trim(), stderr: stderr.trim() };
-      } catch (err: unknown) {
-        const execError = err as { code?: number; message: string };
-        throw new Error(`Native execution failed (Code: ${execError.code || 'UNKNOWN'}): ${execError.message}`, { cause: err });
-      }
+      throw new Error('Native shell execution is disabled until a workload isolation boundary is implemented.');
     }
     throw new Error(`Capability ${capability.id} is not supported by ${this.id}`);
   }
@@ -118,6 +101,7 @@ export class LocalUnixProvider implements NodeProvider {
     const logStream = fs.createWriteStream(workload.logPath!, { flags: 'a' });
     const child = spawn(workload.stagingPath, [], {
       detached: true,
+      env: createWorkloadEnvironment(),
       stdio: ['ignore', logStream, logStream]
     });
     child.unref();
@@ -125,10 +109,17 @@ export class LocalUnixProvider implements NodeProvider {
     workload.status = 'running';
     workload.updatedAt = new Date().toISOString();
     activeWorkloads.set(workloadId, workload);
+    child.on('error', () => {
+      workload.status = 'failed';
+      workload.updatedAt = new Date().toISOString();
+      activeWorkloads.set(workloadId, workload);
+      logStream.end();
+    });
     child.on('exit', (code) => {
       workload.status = code === 0 ? 'stopped' : 'failed';
       workload.updatedAt = new Date().toISOString();
       activeWorkloads.set(workloadId, workload);
+      logStream.end();
     });
   }
 
