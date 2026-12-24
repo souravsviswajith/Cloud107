@@ -18,6 +18,11 @@ function validateExecutablePath(executable: string): string {
   return normalized;
 }
 
+function toSpawnStdio(mode: UnixProcessSpec['stdio'][keyof UnixProcessSpec['stdio']]): SpawnOptions['stdio'] extends (infer T)[] ? T : never {
+  if (mode === 'null') return 'ignore';
+  return mode;
+}
+
 export interface ProcessExecution {
   pid: number;
   exitCode: number | null;
@@ -41,15 +46,23 @@ export async function executeUnixProcess(
       }
     };
 
+    // These values are currently descriptive inputs only. Failing closed is
+    // safer than silently claiming to enforce limits that this executor does
+    // not implement.
+    if (spec.resources.memoryLimit !== undefined || spec.resources.cpuCores !== undefined) {
+      reject(new Error('Unix process execution cannot enforce memoryLimit or cpuCores; use an isolated provider.'));
+      return;
+    }
+
     const executable = validateExecutablePath(spec.executable);
 
     const proc = spawn(executable, spec.argv.slice(1), {
       cwd: spec.cwd,
       env: spec.environ,
       stdio: [
-        spec.stdio.stdin === 'inherit' ? 'inherit' : 'pipe',
-        spec.stdio.stdout === 'inherit' ? 'inherit' : 'pipe',
-        spec.stdio.stderr === 'inherit' ? 'inherit' : 'pipe',
+        toSpawnStdio(spec.stdio.stdin),
+        toSpawnStdio(spec.stdio.stdout),
+        toSpawnStdio(spec.stdio.stderr),
       ],
     } satisfies SpawnOptions);
 
@@ -68,6 +81,7 @@ export async function executeUnixProcess(
     proc.on('error', (error) => {
       if (!settled) {
         settled = true;
+        if (timeoutHandle) clearTimeout(timeoutHandle);
         reject(new Error(`Unix process execution failed: ${error.message}`));
       }
     });
