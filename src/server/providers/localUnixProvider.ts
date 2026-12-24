@@ -67,7 +67,7 @@ export class LocalUnixProvider implements NodeProvider {
     ];
   }
 
-  async executeCapability(node: CloudNode, capability: Capability, input: unknown): Promise<unknown> {
+  async executeCapability(node: CloudNode, capability: Capability, _input: unknown): Promise<unknown> {
     if (capability.id === 'resource.cpu') return { value: os.loadavg() };
     if (capability.id === 'resource.memory') return { value: os.freemem(), total: os.totalmem() };
     if (capability.id === 'process.execute') {
