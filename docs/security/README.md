@@ -270,4 +270,4 @@ The local Unix provider does not advertise unrestricted native shell execution. 
 
 Staged workload binaries are launched as child processes on the host. Their environment is explicitly constructed from a minimal baseline instead of inheriting the Cloud107 server environment. This is an environment-propagation control, **not** process isolation.
 
-The local provider does not currently demonstrate per-workload user identity, filesystem isolation, network isolation, syscall filtering, or resource-control enforcement. The Unix executor rejects CPU and memory limit requests it cannot enforce. Do not treat direct local execution as a sandbox for untrusted workloads.
+The local provider does not currently demonstrate per-workload user identity, filesystem isolation, network isolation, syscall filtering, or resource-control enforcement. The Unix executor rejects CPU and memory limit requests it cannot enforce. Direct local workload execution is disabled by default and requires the explicit `C107_ALLOW_UNSANDBOXED_LOCAL_WORKLOADS=true` operator opt-in. This is a risk acceptance switch, not a sandbox. Do not enable it for untrusted workloads.
