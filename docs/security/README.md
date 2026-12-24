@@ -262,3 +262,12 @@ Separate trust boundaries
 | Standards / specifications | RFCs and NIST publications where directly applicable |
 
 **Note:** Standards and technologies are listed at the boundary where they are used. A library, configuration field, or interface does not by itself establish an enforced security control.
+
+
+### 9. Local workload process boundary
+
+The local Unix provider does not advertise unrestricted native shell execution. Requests using the legacy `process.execute` capability are rejected.
+
+Staged workload binaries are launched as child processes on the host. Their environment is explicitly constructed from a minimal baseline instead of inheriting the Cloud107 server environment. This is an environment-propagation control, **not** process isolation.
+
+The local provider does not currently demonstrate per-workload user identity, filesystem isolation, network isolation, syscall filtering, or resource-control enforcement. The Unix executor rejects CPU and memory limit requests it cannot enforce. Do not treat direct local execution as a sandbox for untrusted workloads.
