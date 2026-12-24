@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { LocalUnixProvider, createWorkloadEnvironment } from './localUnixProvider';
+import {
+  LocalUnixProvider,
+  assertLocalWorkloadExecutionEnabled,
+  createWorkloadEnvironment,
+} from './localUnixProvider';
 
 describe('LocalUnixProvider execution boundary', () => {
   it('builds a minimal workload environment without host secrets', () => {
@@ -19,6 +23,20 @@ describe('LocalUnixProvider execution boundary', () => {
     } finally {
       delete process.env[hostSecretName];
     }
+  });
+
+  it('disables direct unsandboxed workload execution by default', () => {
+    expect(() => assertLocalWorkloadExecutionEnabled({})).toThrow(
+      /disabled by default because it is not sandboxed/,
+    );
+  });
+
+  it('requires an explicit operator opt-in for trusted local workloads', () => {
+    expect(() =>
+      assertLocalWorkloadExecutionEnabled({
+        C107_ALLOW_UNSANDBOXED_LOCAL_WORKLOADS: 'true',
+      }),
+    ).not.toThrow();
   });
 
   it('does not advertise native shell execution', async () => {
