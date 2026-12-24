@@ -108,7 +108,7 @@ afterAll(async () => {
 });
 
 describe('S₁ → schedule → T₂ → S₂ → T₃/T₄', () => {
-  it('schedules, plans, and executes hello-linux', async () => {
+  it('plans the workload and fails closed when the local executor cannot enforce its resource constraints', async () => {
     const port = await waitForServer();
     const response = await fetch(
       `http://127.0.0.1:${port}/api/v1/execution/schedule-and-plan`,
@@ -136,9 +136,11 @@ describe('S₁ → schedule → T₂ → S₂ → T₃/T₄', () => {
     expect(result.plan.executable).toBe(true);
 
     const s3 = lowerToUnixProcess(result.plan as ExecutionPlan);
-    const s4 = await executeUnixProcess(s3);
+    expect(s3.executable).toBe('/bin/echo');
+    expect(s3.resources.memoryLimit).toBeGreaterThan(0);
 
-    expect(s4.exitCode).toBe(0);
-    expect(s4.stdout).toContain('Hello from Cloud107');
+    await expect(executeUnixProcess(s3)).rejects.toThrow(
+      /cannot enforce memoryLimit or cpuCores/,
+    );
   });
 });

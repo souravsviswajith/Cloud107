@@ -41,15 +41,22 @@ export async function executeUnixProcess(
       }
     };
 
+    // This executor does not enforce CPU or memory limits. Reject plans that
+    // request them instead of silently running without the requested limits.
+    if (spec.resources.memoryLimit !== undefined || spec.resources.cpuCores !== undefined) {
+      reject(new Error('Unix process execution cannot enforce memoryLimit or cpuCores; use an isolated provider.'));
+      return;
+    }
+
     const executable = validateExecutablePath(spec.executable);
 
     const proc = spawn(executable, spec.argv.slice(1), {
       cwd: spec.cwd,
       env: spec.environ,
       stdio: [
-        spec.stdio.stdin === 'inherit' ? 'inherit' : 'pipe',
-        spec.stdio.stdout === 'inherit' ? 'inherit' : 'pipe',
-        spec.stdio.stderr === 'inherit' ? 'inherit' : 'pipe',
+        spec.stdio.stdin === 'null' ? 'ignore' : spec.stdio.stdin,
+        spec.stdio.stdout === 'null' ? 'ignore' : spec.stdio.stdout,
+        spec.stdio.stderr === 'null' ? 'ignore' : spec.stdio.stderr,
       ],
     } satisfies SpawnOptions);
 
@@ -68,6 +75,7 @@ export async function executeUnixProcess(
     proc.on('error', (error) => {
       if (!settled) {
         settled = true;
+        if (timeoutHandle) clearTimeout(timeoutHandle);
         reject(new Error(`Unix process execution failed: ${error.message}`));
       }
     });

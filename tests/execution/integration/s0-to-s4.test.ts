@@ -120,7 +120,7 @@ afterAll(async () => {
 });
 
 describe('S₀ → S₄: Full Pipeline Integration', () => {
-  it('executes hello-linux end-to-end through the Unix boundary', async () => {
+  it('lowers a valid plan but rejects execution when CPU or memory limits cannot be enforced', async () => {
     const s1 = parseWorkload(helloWorkload());
     expect(s1.identity.name).toBe('hello-linux');
 
@@ -133,12 +133,9 @@ describe('S₀ → S₄: Full Pipeline Integration', () => {
     expect(s3.executable).toBe('/bin/echo');
     expect(s3.argv).toEqual(['/bin/echo', 'Hello from Cloud107']);
 
-    const s4 = await executeUnixProcess(s3);
-    expect(s4.exitCode).toBe(0);
-    expect(s4.stdout).toContain('Hello from Cloud107');
-    expect(s4.pid).toBeGreaterThan(0);
-    expect(s4.duration).toBeGreaterThanOrEqual(0);
-    expect(s4.signal).toBeNull();
+    await expect(executeUnixProcess(s3)).rejects.toThrow(
+      /cannot enforce memoryLimit or cpuCores/,
+    );
   });
 
   it('rejects resource shortage at T₂ before Unix lowering', async () => {
@@ -149,7 +146,7 @@ describe('S₀ → S₄: Full Pipeline Integration', () => {
     expect(s2.reasonNotExecutable).toMatch(/resources/i);
   });
 
-  it('propagates timeout from S₂ through T₃ and T₄', async () => {
+  it('preserves timeout configuration without bypassing unsupported resource limits', async () => {
     const s1 = parseWorkload(slowWorkload());
     const s2 = await planWorkload(s1, node, endpoint);
 
@@ -169,9 +166,8 @@ describe('S₀ → S₄: Full Pipeline Integration', () => {
     const s3 = lowerToUnixProcess(constrainedPlan);
     expect(s3.resources.timeout).toBe(1);
 
-    const s4 = await executeUnixProcess(s3);
-    expect(s4.exitCode).toBeNull();
-    expect(s4.signal).toBe('SIGTERM');
-    expect(s4.duration).toBeLessThan(2_000);
+    await expect(executeUnixProcess(s3)).rejects.toThrow(
+      /cannot enforce memoryLimit or cpuCores/,
+    );
   });
 });

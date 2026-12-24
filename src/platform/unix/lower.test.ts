@@ -42,11 +42,19 @@ describe('T₃: Unix Process Lowering', () => {
     expect(spec.argv[0]).toBe(spec.executable);
   });
 
-  it('merges workload environment with inherited environment', () => {
-    const spec = lowerToUnixProcess(executablePlan);
+  it('passes only explicitly declared workload environment variables', () => {
+    const hostSecretName = 'CLOUD107_TEST_HOST_SECRET';
+    process.env[hostSecretName] = 'must-not-be-inherited';
 
-    expect(spec.environ.WORKLOAD_VAR).toBe('value');
-    expect(spec.environ.PATH).toBeDefined();
+    try {
+      const spec = lowerToUnixProcess(executablePlan);
+
+      expect(spec.environ).toEqual({ WORKLOAD_VAR: 'value' });
+      expect(spec.environ).not.toHaveProperty(hostSecretName);
+      expect(spec.environ).not.toHaveProperty('PATH');
+    } finally {
+      delete process.env[hostSecretName];
+    }
   });
 
   it('preserves working directory and stdio semantics', () => {
@@ -60,7 +68,7 @@ describe('T₃: Unix Process Lowering', () => {
     });
   });
 
-  it('carries resource constraints without claiming OS-specific enforcement', () => {
+  it('carries requested resource constraints for an executor to enforce or reject', () => {
     const spec = lowerToUnixProcess(executablePlan);
 
     expect(spec.resources).toEqual({

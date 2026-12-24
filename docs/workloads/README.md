@@ -127,3 +127,12 @@ Before documenting a workload as supported, verify:
 ## Scope
 
 This page documents the workload model and current application boundaries. Specific workload implementations should add their own execution requirements, lifecycle, interfaces, and validation results.
+
+
+## Current local execution boundary
+
+The native Unix provider does not expose the unrestricted `process.execute` shell capability. Stale requests for that capability are rejected.
+
+Staged binaries are still launched as host child processes. The provider supplies a minimal environment (`PATH`, `LANG`, and `LC_ALL`) rather than inheriting the Cloud107 server environment. This reduces accidental credential propagation; it is **not** an OS sandbox and does not isolate filesystem access, network access, process identity, or kernel interfaces.
+
+The current Unix process executor rejects requested CPU and memory limits because it does not enforce them. A workload requiring those limits must not be treated as successfully constrained by this executor. Direct local workload execution is disabled by default. An operator must explicitly set `C107_ALLOW_UNSANDBOXED_LOCAL_WORKLOADS=true` to enable it, and should do so only for trusted workloads. This opt-in does not add isolation.
