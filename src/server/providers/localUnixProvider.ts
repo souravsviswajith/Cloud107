@@ -18,8 +18,20 @@ const WORKLOAD_ENVIRONMENT = Object.freeze({
   LC_ALL: 'C',
 });
 
+const UNSANDBOXED_WORKLOAD_OPT_IN = 'C107_ALLOW_UNSANDBOXED_LOCAL_WORKLOADS';
+
 export function createWorkloadEnvironment(): NodeJS.ProcessEnv {
   return { ...WORKLOAD_ENVIRONMENT };
+}
+
+export function assertLocalWorkloadExecutionEnabled(
+  environment: NodeJS.ProcessEnv = process.env,
+): void {
+  if (environment[UNSANDBOXED_WORKLOAD_OPT_IN] !== 'true') {
+    throw new Error(
+      `Direct local workload execution is disabled by default because it is not sandboxed. Set ${UNSANDBOXED_WORKLOAD_OPT_IN}=true only for trusted workloads.`,
+    );
+  }
 }
 
 export class LocalUnixProvider implements NodeProvider {
@@ -98,6 +110,7 @@ export class LocalUnixProvider implements NodeProvider {
   async startWorkload(node: CloudNode, workloadId: string): Promise<void> {
     const workload = activeWorkloads.get(workloadId);
     if (!workload || !workload.stagingPath) throw new Error(`Workload ${workloadId} not found or not staged.`);
+    assertLocalWorkloadExecutionEnabled();
     const logStream = fs.createWriteStream(workload.logPath!, { flags: 'a' });
     const child = spawn(workload.stagingPath, [], {
       detached: true,
