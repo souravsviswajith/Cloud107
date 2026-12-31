@@ -22,7 +22,7 @@ The reference contract is `hypercloud/workloads/cloud107.json`.
 ## Prerequisites
 
 - Docker Engine with the Compose v2 plugin, or Docker Desktop on Windows.
-- Node.js 22 or newer to run the launcher.
+- Node.js 24.12.0 or newer to run the launcher.
 - The repository checked out locally.
 
 ## Start
