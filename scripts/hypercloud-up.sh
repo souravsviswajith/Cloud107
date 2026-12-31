@@ -29,12 +29,12 @@ command -v openssl >/dev/null 2>&1 || fail "OpenSSL is required to generate loca
 
 if [[ ! -f .env ]]; then
   umask 077
-  touch .env
-  printf 'SQL_ADMIN_PASSWORD=%s\n' "$(new_secret)" >> .env
+  printf 'SQL_ADMIN_PASSWORD=%s\n' "$(new_secret)" > .env
 fi
 
 SQL_ADMIN_PASSWORD="$(read_env SQL_ADMIN_PASSWORD)"
-[[ "$SQL_ADMIN_PASSWORD" =~ ^[A-Za-z0-9_-]{32,}$ && ! "$SQL_ADMIN_PASSWORD" =~ ^(change-this|replace-with|your_) ]] || fail "SQL_ADMIN_PASSWORD must be a non-placeholder secret with at least 32 URL-safe characters."
+[[ "$SQL_ADMIN_PASSWORD" =~ ^[A-Za-z0-9_-]{32,}$ && ! "$SQL_ADMIN_PASSWORD" =~ ^(change-this|replace-with|your_) ]] ||
+  fail "SQL_ADMIN_PASSWORD must be a non-placeholder secret with at least 32 URL-safe characters. Existing database installations must keep their current admin password."
 
 FIREBASE_API_KEY="$(read_env FIREBASE_API_KEY)"
 FIREBASE_PROJECT_ID="$(read_env FIREBASE_PROJECT_ID)"
@@ -45,7 +45,6 @@ if [[ -z "$FIREBASE_API_KEY" || -z "$FIREBASE_PROJECT_ID" ]] && [[ -f firebase-a
   FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-$(python3 -c 'import json; print(json.load(open("firebase-applet-config.json")).get("projectId",""))')}"
   FIREBASE_AUTH_DOMAIN="${FIREBASE_AUTH_DOMAIN:-$(python3 -c 'import json; print(json.load(open("firebase-applet-config.json")).get("authDomain",""))')}"
 fi
-
 if [[ -z "$FIREBASE_API_KEY" ]]; then read -r -p "Firebase Web API key: " FIREBASE_API_KEY; fi
 if [[ -z "$FIREBASE_PROJECT_ID" ]]; then read -r -p "Firebase Project ID: " FIREBASE_PROJECT_ID; fi
 if [[ -z "$FIREBASE_AUTH_DOMAIN" ]]; then
@@ -57,16 +56,22 @@ fi
 [[ "$FIREBASE_PROJECT_ID" =~ ^[a-z][a-z0-9-]{4,62}$ ]] || fail "Firebase Project ID format is invalid."
 [[ "$FIREBASE_AUTH_DOMAIN" =~ ^[A-Za-z0-9.-]+$ ]] || fail "Firebase Auth domain format is invalid."
 
-SQL_MIGRATION_PASSWORD="$(read_env SQL_MIGRATION_PASSWORD)"
-SQL_PASSWORD="$(read_env SQL_PASSWORD)"
-PLANNER_SECRET="$(read_env C107_PLANNER_SHARED_SECRET)"
-
 SQL_DB_NAME="$(read_env SQL_DB_NAME)"
 SQL_DB_NAME="${SQL_DB_NAME:-cloud107}"
 [[ "$SQL_DB_NAME" =~ ^[A-Za-z0-9_]{1,63}$ ]] || fail "SQL_DB_NAME must contain only letters, numbers, and underscores."
-if [[ ! "$SQL_MIGRATION_PASSWORD" =~ ^[A-Za-z0-9_-]{32,}$ || "$SQL_MIGRATION_PASSWORD" =~ ^(change-this|replace-with|your_) ]]; then SQL_MIGRATION_PASSWORD="$(new_secret)"; fi
-if [[ ! "$SQL_PASSWORD" =~ ^[A-Za-z0-9_-]{32,}$ || "$SQL_PASSWORD" =~ ^(change-this|replace-with|your_) || "$SQL_PASSWORD" == "$SQL_ADMIN_PASSWORD" || "$SQL_PASSWORD" == "$SQL_MIGRATION_PASSWORD" ]]; then SQL_PASSWORD="$(new_secret)"; fi
-if [[ ! "$PLANNER_SECRET" =~ ^[A-Za-z0-9_-]{32,}$ || "$PLANNER_SECRET" =~ ^(change-this|replace-with|your_) || "$PLANNER_SECRET" == "$SQL_ADMIN_PASSWORD" || "$PLANNER_SECRET" == "$SQL_PASSWORD" || "$PLANNER_SECRET" == "$SQL_MIGRATION_PASSWORD" ]]; then PLANNER_SECRET="$(new_secret)"; fi
+
+SQL_MIGRATION_PASSWORD="$(read_env SQL_MIGRATION_PASSWORD)"
+SQL_PASSWORD="$(read_env SQL_PASSWORD)"
+PLANNER_SECRET="$(read_env C107_PLANNER_SHARED_SECRET)"
+if [[ ! "$SQL_MIGRATION_PASSWORD" =~ ^[A-Za-z0-9_-]{32,}$ || "$SQL_MIGRATION_PASSWORD" =~ ^(change-this|replace-with|your_) || "$SQL_MIGRATION_PASSWORD" == "$SQL_ADMIN_PASSWORD" ]]; then
+  SQL_MIGRATION_PASSWORD="$(new_secret)"
+fi
+if [[ ! "$SQL_PASSWORD" =~ ^[A-Za-z0-9_-]{32,}$ || "$SQL_PASSWORD" =~ ^(change-this|replace-with|your_) || "$SQL_PASSWORD" == "$SQL_ADMIN_PASSWORD" || "$SQL_PASSWORD" == "$SQL_MIGRATION_PASSWORD" ]]; then
+  SQL_PASSWORD="$(new_secret)"
+fi
+if [[ ! "$PLANNER_SECRET" =~ ^[A-Za-z0-9_-]{32,}$ || "$PLANNER_SECRET" =~ ^(change-this|replace-with|your_) || "$PLANNER_SECRET" == "$SQL_ADMIN_PASSWORD" || "$PLANNER_SECRET" == "$SQL_PASSWORD" || "$PLANNER_SECRET" == "$SQL_MIGRATION_PASSWORD" ]]; then
+  PLANNER_SECRET="$(new_secret)"
+fi
 
 set_env SQL_ADMIN_USER postgres
 set_env SQL_ADMIN_PASSWORD "$SQL_ADMIN_PASSWORD"
@@ -80,10 +85,13 @@ set_env FIREBASE_PROJECT_ID "$FIREBASE_PROJECT_ID"
 set_env FIREBASE_AUTH_DOMAIN "$FIREBASE_AUTH_DOMAIN"
 set_env C107_PLANNER_SHARED_SECRET "$PLANNER_SECRET"
 set_env C107_PLANNER_ENDPOINT http://core107-planner:5107
+
 APP_URL="$(read_env APP_URL)"
 APP_URL="${APP_URL:-http://localhost:3000}"
+C107_ALLOWED_ORIGINS="$(read_env C107_ALLOWED_ORIGINS)"
+C107_ALLOWED_ORIGINS="${C107_ALLOWED_ORIGINS:-$APP_URL}"
 set_env APP_URL "$APP_URL"
-[[ -n "$(read_env C107_ALLOWED_ORIGINS)" ]] || set_env C107_ALLOWED_ORIGINS "$APP_URL"
+set_env C107_ALLOWED_ORIGINS "$C107_ALLOWED_ORIGINS"
 chmod 600 .env
 
 docker compose config --quiet || fail "Docker Compose configuration is invalid. Review .env and docker-compose.yml."
