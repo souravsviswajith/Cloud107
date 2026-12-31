@@ -121,9 +121,9 @@ bash scripts/hypercloud-up.sh
 The wizard will:
 
 1. Ask for the Firebase Web API key and Project ID if they were not provided by `firebase-applet-config.json`.
-2. Generate separate random PostgreSQL and planner secrets using the operating system cryptographic random generator.
-3. Create `.env` with restrictive file permissions and never print the generated secrets.
-4. Validate the Compose configuration.
+2. Generate separate PostgreSQL administrator, migration-role, application-role, and planner secrets using the operating system cryptographic random generator.
+3. Create `.env` with restrictive file permissions and never print the generated secrets. The PostgreSQL administrator password is not passed to the API or migration container.
+4. Validate the Compose configuration and bootstrap least-privilege database roles.
 5. Build and start PostgreSQL, database migrations, the isolated Core107 planner, and Cloud107.
 6. Wait for the API health endpoint and open `http://localhost:3000` when ready.
 
