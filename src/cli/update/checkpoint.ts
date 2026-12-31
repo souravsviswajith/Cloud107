@@ -1,40 +1,87 @@
-import * as fs from 'fs';
-import * as path from 'path';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { Checkpoint } from './types';
+import { isValidSemver } from './compatibility';
 
 const C107_DIR = path.resolve(process.cwd(), '.c107');
 const CHECKPOINTS_DIR = path.resolve(C107_DIR, 'checkpoints');
 const STAGED_DIR = path.resolve(C107_DIR, 'staged');
+const CHECKPOINT_ID_PATTERN = /^chk-\\d+-[0-9a-f-]{36}$/i;
+const CRITICAL_FILES = ['package.json', 'metadata.json', 'index.html'];
 
-/**
- * Ensures checkpoint directories exist.
- */
-export function ensureCheckpointDirectories(): void {
-  if (!fs.existsSync(C107_DIR)) fs.mkdirSync(C107_DIR, { recursive: true });
-  if (!fs.existsSync(CHECKPOINTS_DIR)) fs.mkdirSync(CHECKPOINTS_DIR, { recursive: true });
-  if (!fs.existsSync(STAGED_DIR)) fs.mkdirSync(STAGED_DIR, { recursive: true });
+function assertContained(root: string, target: string): string {
+  const fullRoot = path.resolve(root);
+  const fullTarget = path.resolve(target);
+  const relative = path.relative(fullRoot, fullTarget);
+  if (
+    relative === '' ||
+    relative === '..' ||
+    relative.startsWith('..' + path.sep) ||
+    path.isAbsolute(relative)
+  ) {
+    throw new Error('Checkpoint path escapes its configured root.');
+  }
+  return fullTarget;
 }
 
-/**
- * Creates an immutable checkpoint before performing updates.
- */
+function checkpointFilePath(id: string): string {
+  if (!CHECKPOINT_ID_PATTERN.test(id)) throw new Error('Invalid checkpoint identifier.');
+  return assertContained(CHECKPOINTS_DIR, path.resolve(CHECKPOINTS_DIR, id, 'checkpoint.json'));
+}
+
+function validateCheckpoint(checkpoint: Checkpoint): void {
+  if (
+    !checkpoint ||
+    !CHECKPOINT_ID_PATTERN.test(checkpoint.id) ||
+    !isValidSemver(checkpoint.currentVersion) ||
+    !isValidSemver(checkpoint.targetVersion)
+  ) {
+    throw new Error('Checkpoint metadata is invalid.');
+  }
+
+  const expectedBackup = path.resolve(CHECKPOINTS_DIR, checkpoint.id, 'backup');
+  const expectedStaged = path.resolve(STAGED_DIR, checkpoint.targetVersion);
+  if (
+    path.resolve(checkpoint.backupPath) !== expectedBackup ||
+    path.resolve(checkpoint.stagedPath) !== expectedStaged
+  ) {
+    throw new Error('Checkpoint paths do not match the checkpoint identity.');
+  }
+
+  assertContained(CHECKPOINTS_DIR, checkpoint.backupPath);
+  assertContained(STAGED_DIR, checkpoint.stagedPath);
+}
+
+export function ensureCheckpointDirectories(): void {
+  fs.mkdirSync(CHECKPOINTS_DIR, { recursive: true, mode: 0o700 });
+  fs.mkdirSync(STAGED_DIR, { recursive: true, mode: 0o700 });
+}
+
 export function createCheckpoint(currentVersion: string, targetVersion: string): Checkpoint {
+  if (!isValidSemver(currentVersion) || !isValidSemver(targetVersion)) {
+    throw new Error('Checkpoint versions must be valid semantic versions.');
+  }
   ensureCheckpointDirectories();
 
   const timestamp = Date.now();
-  const id = `chk-${timestamp}-${currentVersion}-to-${targetVersion}`;
-  const backupPath = path.resolve(CHECKPOINTS_DIR, id, 'backup');
-  const stagedPath = path.resolve(STAGED_DIR, targetVersion);
+  const id = 'chk-' + timestamp + '-' + randomUUID();
+  const checkpointRoot = assertContained(CHECKPOINTS_DIR, path.resolve(CHECKPOINTS_DIR, id));
+  const backupPath = assertContained(CHECKPOINTS_DIR, path.resolve(checkpointRoot, 'backup'));
+  const stagedPath = assertContained(STAGED_DIR, path.resolve(STAGED_DIR, targetVersion));
 
-  fs.mkdirSync(backupPath, { recursive: true });
-  fs.mkdirSync(stagedPath, { recursive: true });
+  fs.mkdirSync(backupPath, { recursive: false, mode: 0o700 });
+  if (fs.existsSync(stagedPath)) fs.rmSync(stagedPath, { recursive: true, force: true });
+  fs.mkdirSync(stagedPath, { recursive: false, mode: 0o700 });
 
-  // Backup critical descriptor files
-  const criticalFiles = ['package.json', 'metadata.json', 'index.html'];
-  for (const file of criticalFiles) {
-    const src = path.resolve(process.cwd(), file);
-    if (fs.existsSync(src)) {
-      fs.copyFileSync(src, path.resolve(backupPath, file));
+  for (const file of CRITICAL_FILES) {
+    const source = path.resolve(process.cwd(), file);
+    if (fs.existsSync(source)) {
+      const info = fs.lstatSync(source);
+      if (!info.isFile() || info.isSymbolicLink()) {
+        throw new Error('Checkpoint source is not a regular file: ' + file);
+      }
+      fs.copyFileSync(source, path.resolve(backupPath, file), fs.constants.COPYFILE_EXCL);
     }
   }
 
@@ -53,81 +100,85 @@ export function createCheckpoint(currentVersion: string, targetVersion: string):
     },
   };
 
-  const checkpointFile = path.resolve(CHECKPOINTS_DIR, id, 'checkpoint.json');
-  fs.writeFileSync(checkpointFile, JSON.stringify(checkpoint, null, 2), 'utf8');
-
+  fs.writeFileSync(checkpointFilePath(id), JSON.stringify(checkpoint, null, 2), {
+    encoding: 'utf8',
+    flag: 'wx',
+    mode: 0o600,
+  });
   return checkpoint;
 }
 
-/**
- * Loads a checkpoint by ID.
- */
 export function loadCheckpoint(id: string): Checkpoint | null {
-  const checkpointFile = path.resolve(CHECKPOINTS_DIR, id, 'checkpoint.json');
-  if (!fs.existsSync(checkpointFile)) {
-    return null;
-  }
-  const content = fs.readFileSync(checkpointFile, 'utf8');
-  return JSON.parse(content) as Checkpoint;
+  const file = checkpointFilePath(id);
+  if (!fs.existsSync(file)) return null;
+  const info = fs.lstatSync(file);
+  if (!info.isFile() || info.isSymbolicLink()) throw new Error('Checkpoint descriptor must be a regular file.');
+
+  const checkpoint = JSON.parse(fs.readFileSync(file, 'utf8')) as Checkpoint;
+  validateCheckpoint(checkpoint);
+  return checkpoint;
 }
 
-/**
- * Updates checkpoint status on disk.
- */
 export function updateCheckpointStatus(
   checkpoint: Checkpoint,
   newStatus: Checkpoint['status'],
 ): Checkpoint {
+  validateCheckpoint(checkpoint);
+  const allowed = new Set<Checkpoint['status']>([
+    'created',
+    'staged',
+    'activated',
+    'committed',
+    'rolled_back',
+  ]);
+  if (!allowed.has(newStatus)) throw new Error('Invalid checkpoint status.');
+
   checkpoint.status = newStatus;
-  const checkpointFile = path.resolve(CHECKPOINTS_DIR, checkpoint.id, 'checkpoint.json');
-  fs.writeFileSync(checkpointFile, JSON.stringify(checkpoint, null, 2), 'utf8');
+  const destination = checkpointFilePath(checkpoint.id);
+  const temporary = destination + '.tmp-' + randomUUID();
+  fs.writeFileSync(temporary, JSON.stringify(checkpoint, null, 2), {
+    encoding: 'utf8',
+    flag: 'wx',
+    mode: 0o600,
+  });
+  fs.renameSync(temporary, destination);
   return checkpoint;
 }
 
-/**
- * Reverts the system to the backup captured in the checkpoint.
- */
 export function rollbackToCheckpoint(checkpoint: Checkpoint): boolean {
   try {
-    if (!fs.existsSync(checkpoint.backupPath)) {
-      console.error(`[c107 rollback] Backup path not found: ${checkpoint.backupPath}`);
-      return false;
-    }
+    validateCheckpoint(checkpoint);
+    if (!fs.existsSync(checkpoint.backupPath)) return false;
 
-    const backupFiles = fs.readdirSync(checkpoint.backupPath);
-    for (const file of backupFiles) {
-      const src = path.resolve(checkpoint.backupPath, file);
-      const dest = path.resolve(process.cwd(), file);
-      fs.copyFileSync(src, dest);
+    for (const file of CRITICAL_FILES) {
+      const source = path.resolve(checkpoint.backupPath, file);
+      if (!fs.existsSync(source)) continue;
+      const sourceInfo = fs.lstatSync(source);
+      if (!sourceInfo.isFile() || sourceInfo.isSymbolicLink()) return false;
+
+      const destination = path.resolve(process.cwd(), file);
+      const temporary = destination + '.restore-' + randomUUID();
+      fs.copyFileSync(source, temporary, fs.constants.COPYFILE_EXCL);
+      fs.renameSync(temporary, destination);
     }
 
     updateCheckpointStatus(checkpoint, 'rolled_back');
     return true;
-  } catch (err) {
-    console.error(`[c107 rollback] Rollback execution failed:`, err);
+  } catch {
     return false;
   }
 }
 
-/**
- * Lists all existing checkpoints.
- */
 export function listCheckpoints(): Checkpoint[] {
   ensureCheckpointDirectories();
-  const entries = fs.readdirSync(CHECKPOINTS_DIR);
   const checkpoints: Checkpoint[] = [];
-
-  for (const entry of entries) {
-    const file = path.resolve(CHECKPOINTS_DIR, entry, 'checkpoint.json');
-    if (fs.existsSync(file)) {
-      try {
-        const cp = JSON.parse(fs.readFileSync(file, 'utf8')) as Checkpoint;
-        checkpoints.push(cp);
-      } catch {
-        // ignore invalid checkpoint JSONs
-      }
+  for (const entry of fs.readdirSync(CHECKPOINTS_DIR)) {
+    try {
+      const checkpoint = loadCheckpoint(entry);
+      if (checkpoint) checkpoints.push(checkpoint);
+    } catch {
+      // Ignore invalid checkpoint directories; never follow their paths.
     }
   }
-
   return checkpoints.sort((a, b) => b.timestamp - a.timestamp);
 }
