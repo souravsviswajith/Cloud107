@@ -3,9 +3,15 @@ kind: Kustomization
 
 namespace: cloud107
 
+configMapGenerator:
+  - name: cloud107-db-bootstrap
+    files:
+      - bootstrap-roles.sql=../database/bootstrap-roles.sql
+
 resources:
   - namespace.yaml
   - postgres.yaml
+  - postgres-network-policy.yaml
   - migration-job.yaml
   - cloud107.yaml
   - core107-planner.yaml
