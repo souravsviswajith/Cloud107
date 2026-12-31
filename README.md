@@ -307,7 +307,7 @@ This section is for contributors and users who want to work directly with the so
 | Tool | Required version / purpose |
 |---|---|
 | Git | Downloads and manages the source |
-| Node.js | Version 22 or newer |
+| Node.js | Version 24.12.0 or newer |
 | npm | Installed with Node.js |
 | PostgreSQL | Version 15 or newer |
 | Terminal | PowerShell, Windows Terminal, macOS Terminal, or a Linux shell |
