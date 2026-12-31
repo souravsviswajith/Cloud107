@@ -92,6 +92,8 @@ public sealed class UpdateEngine
                     Error: null);
             }
 
+            UpdateManifestValidator.Validate(manifest, channel);
+
             // -------------------------------------------------------------
             // Step 2: Cryptographic Signature & Hash Validation (Fail-Closed)
             // -------------------------------------------------------------
@@ -314,10 +316,16 @@ public sealed class UpdateEngine
 
         foreach (var artifact in artifacts)
         {
-            var filePath = Path.Combine(stagingPath, artifact.RelativeFilePath);
+            var filePath = UpdateManifestValidator.ResolveContainedPath(stagingPath, artifact.RelativeFilePath);
             if (!File.Exists(filePath))
             {
                 throw new FileNotFoundException($"Missing artifact in staged tree: {artifact.RelativeFilePath}");
+            }
+
+            var fileInfo = new FileInfo(filePath);
+            if (fileInfo.Length != artifact.FileSizeBytes)
+            {
+                throw new CryptographicException($"Size mismatch for {artifact.RelativeFilePath}.");
             }
 
             using var stream = File.OpenRead(filePath);
