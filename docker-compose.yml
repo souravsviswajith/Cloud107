@@ -32,10 +32,11 @@ services:
       - sh
       - -c
       - >-
-        psql -h postgres -U "$SQL_ADMIN_USER" -d "$SQL_DB_NAME"
+        psql -h postgres -U "$$SQL_ADMIN_USER" -d "$$SQL_DB_NAME"
         -v ON_ERROR_STOP=1
+        -v database_name="$SQL_DB_NAME"
         -v migration_password="$SQL_MIGRATION_PASSWORD"
-        -v app_password="$SQL_PASSWORD"
+        -v app_password="$$SQL_PASSWORD"
         -f /bootstrap/bootstrap-roles.sql
     volumes:
       - ./infra/database/bootstrap-roles.sql:/bootstrap/bootstrap-roles.sql:ro
