@@ -80,7 +80,7 @@ You should now be in the folder containing `README.md`, `Dockerfile`, and `docke
 
 ### Step 2 — Create your local configuration file
 
-Cloud107 uses environment variables for settings such as database credentials and authentication secrets. These settings are stored locally in a file named `.env`.
+Cloud107 uses a small set of local settings for PostgreSQL, Firebase sign-in, and the internal planner. These settings are stored in `.env`; they are not committed to Git. The Docker setup starts the application, PostgreSQL, migration job, and isolated planner service.
 
 The repository includes a template named `.env.example`. Copy it; do not put your private values into the template.
 
@@ -99,9 +99,27 @@ cp .env.example .env
 
 On macOS/Linux, open `.env` in your preferred text editor.
 
-### Step 3 — Enter the required settings
+### Step 3 — Configure Firebase sign-in
 
-For a simple local installation, set these values in `.env`. Replace the example placeholders with your own generated secrets.
+Cloud107 uses Firebase Authentication for browser identity. The API verifies Firebase-issued ID tokens on the server; it does not accept browser-generated local administrator tokens or simulated WebAuthn credentials.
+
+1. Open the [Firebase Console](https://console.firebase.google.com/) and create a Firebase project.
+2. In **Authentication → Sign-in method**, enable **Google**.
+3. In **Firestore Database**, create a database for the project.
+4. Register a Web application in **Project settings → General**.
+5. Copy the Web API key, Project ID, and Auth domain into `.env`.
+
+```env
+FIREBASE_API_KEY=YOUR_FIREBASE_WEB_API_KEY
+FIREBASE_PROJECT_ID=YOUR_FIREBASE_PROJECT_ID
+FIREBASE_AUTH_DOMAIN=YOUR_PROJECT_ID.firebaseapp.com
+```
+
+The Firebase Web API key and project ID identify the Firebase project; they are not server credentials. Do not download or distribute a Firebase service-account private key for this browser sign-in flow. The server verifies Firebase ID tokens against Google's published signing certificates.
+
+### Step 4 — Configure database and internal planner secrets
+
+Set the following values in `.env`. Generate unique random values; do not reuse your Firebase API key or personal passwords.
 
 ```env
 SQL_ADMIN_USER=postgres
@@ -109,35 +127,34 @@ SQL_ADMIN_PASSWORD=REPLACE_WITH_A_STRONG_DATABASE_PASSWORD
 SQL_DB_NAME=cloud107
 SQL_USER=postgres
 SQL_PASSWORD=REPLACE_WITH_THE_SAME_DATABASE_PASSWORD
-C107_AUTH_SECRET=REPLACE_WITH_A_DIFFERENT_RANDOM_SECRET
+C107_PLANNER_SHARED_SECRET=REPLACE_WITH_A_RANDOM_32_BYTE_OR_LONGER_SECRET
+C107_PLANNER_ENDPOINT=http://core107-planner:5107
 ```
 
-What each setting means:
-
-| Setting | Explanation |
+| Setting | Purpose |
 |---|---|
-| `SQL_ADMIN_USER` | PostgreSQL account used by the database migration service |
-| `SQL_ADMIN_PASSWORD` | Password for that PostgreSQL account |
-| `SQL_DB_NAME` | Database name used by Cloud107 |
-| `SQL_USER` | PostgreSQL account used by the running application |
-| `SQL_PASSWORD` | Password for the application database account |
-| `C107_AUTH_SECRET` | Private secret used by Cloud107's authentication-related configuration |
+| `SQL_ADMIN_USER` / `SQL_ADMIN_PASSWORD` | PostgreSQL account used by the migration service |
+| `SQL_DB_NAME` | Cloud107 database name |
+| `SQL_USER` / `SQL_PASSWORD` | PostgreSQL account used by the application |
+| `FIREBASE_API_KEY` / `FIREBASE_PROJECT_ID` | Firebase browser configuration and server-side token audience |
+| `C107_PLANNER_SHARED_SECRET` | Shared secret used only between the Cloud107 API and the internal Core107 planner |
+| `C107_PLANNER_ENDPOINT` | Internal Docker network address of the planner service |
 
-For this simple local setup, both services use the `postgres` account. Therefore, set `SQL_PASSWORD` to exactly the same value as `SQL_ADMIN_PASSWORD`.
+For this simple local setup, both PostgreSQL services use the `postgres` account. Set `SQL_PASSWORD` to exactly the same value as `SQL_ADMIN_PASSWORD`.
 
-Generate random values rather than reusing a personal password. If Node.js is installed, run this command twice:
+Generate a random secret with Node.js:
 
 ```bash
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-Use the first result for the database password and the second result for `C107_AUTH_SECRET`. If Node.js is not installed, use a trusted password manager to generate two separate random values.
+Use a different generated value for `SQL_ADMIN_PASSWORD` and `C107_PLANNER_SHARED_SECRET`. On Windows PowerShell, the same `node -e` command works when Node.js is installed. If you do not have Node.js, use a trusted password manager to generate secrets with at least 32 random bytes.
 
-Do not add spaces around the equals sign. Do not share your `.env` file or commit it to Git. Keep real passwords and API keys out of screenshots, public issues, and source control.
+`C107_AUTH_SECRET` is obsolete and must not be configured. The old unsigned local-token authentication path has been retired. Do not add spaces around the equals sign. Never share or commit `.env`.
 
-### Step 4 — Optional integrations
+### Step 5 — Optional integrations
 
-The configuration template also lists settings for optional integrations such as Gemini, other AI providers, and Firebase.
+The configuration template also lists settings for optional integrations such as Gemini and other AI providers. Firebase is required for browser sign-in; AI provider keys are optional.
 
 You do not need to configure every variable for the basic Docker installation.
 
@@ -146,7 +163,7 @@ You do not need to configure every variable for the basic Docker installation.
 | Gemini | `GEMINI_API_KEY` | When using the Gemini integration |
 | Alternative AI provider | `AI_FALLBACK_API_KEY`, `AI_FALLBACK_BASE_URL`, `AI_FALLBACK_MODEL` | When you have configured a compatible fallback provider |
 | GLM | `GLM_API_KEY`, `GLM_BASE_URL`, `GLM_MODEL` | When using the GLM integration |
-| Firebase | `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, and related values | When the Firebase-backed functionality you use requires it |
+| Firebase Authentication | `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_AUTH_DOMAIN` | Required for browser sign-in |
 
 Only add credentials for integrations you have configured. The full list of variable names is in [`.env.example`](.env.example). A variable appearing in the template does not mean it is required for every installation.
 
@@ -267,7 +284,7 @@ Start with the symptom below. You do not need to understand Docker internals to 
 | `docker` is not recognised | Install Docker Desktop or Docker Engine, then reopen the terminal. |
 | Docker says the engine is unavailable | Start Docker Desktop and wait until its engine is ready. |
 | `docker compose version` fails | Install or update the Docker Compose plugin. |
-| Compose says a required variable is missing | Open `.env` and check that all six required settings from Step 3 are present. Save the file and retry. |
+| Compose says a required variable is missing | Open `.env` and check the PostgreSQL, Firebase, and planner settings from Steps 3–4. Save the file and retry. |
 | Port `3000` is already in use | Stop the other application using that port. Do not change ports unless you also update the Compose port mapping. |
 | PostgreSQL does not become healthy | Inspect `docker compose logs postgres` and verify the database credentials in `.env`. |
 | Migration service exits with an error | Inspect `docker compose logs cloud107-migrate`, then check the PostgreSQL logs. Do not delete the database volume as a first troubleshooting step. |
@@ -335,21 +352,23 @@ npm ci
 
 `npm ci` installs the dependency versions recorded in the npm lockfile. It is intended for reproducible installs and does not update the lockfile.
 
-### Step 2 — Configure PostgreSQL
+### Step 2 — Configure Firebase and PostgreSQL
 
-Create a PostgreSQL database and a database user, or use an existing local PostgreSQL account that has permission to access the Cloud107 database.
-
-Create a local `.env` file by copying `.env.example`, then set:
+Create a Firebase project, enable Google sign-in, create a Firestore database, and copy the Web API key and Project ID as described in the Docker setup. Create a local `.env` file from `.env.example`, then configure:
 
 ```env
 NODE_ENV=development
+FIREBASE_API_KEY=YOUR_FIREBASE_WEB_API_KEY
+FIREBASE_PROJECT_ID=YOUR_FIREBASE_PROJECT_ID
+FIREBASE_AUTH_DOMAIN=YOUR_PROJECT_ID.firebaseapp.com
 SQL_HOST=localhost
 SQL_USER=YOUR_DATABASE_USER
 SQL_PASSWORD=YOUR_DATABASE_PASSWORD
 SQL_DB_NAME=cloud107
 SQL_ADMIN_USER=YOUR_MIGRATION_USER
 SQL_ADMIN_PASSWORD=YOUR_MIGRATION_PASSWORD
-C107_AUTH_SECRET=YOUR_RANDOM_SECRET
+C107_PLANNER_SHARED_SECRET=YOUR_RANDOM_32_BYTE_OR_LONGER_SECRET
+C107_PLANNER_ENDPOINT=http://127.0.0.1:5107
 ```
 
 The migration account must be able to apply the repository's database migrations. For a local development database, the same PostgreSQL account can be used for the application and migration settings if it has the required permissions.
@@ -363,6 +382,26 @@ npm run db:migrate
 ```
 
 This applies the database migrations included in the repository to the configured PostgreSQL database.
+
+### Step 3 — Start the Core107 planner
+
+Open a second terminal in the repository folder and set the same planner secret used by the Node.js API.
+
+**PowerShell**
+
+```powershell
+$env:C107_PLANNER_SHARED_SECRET = "YOUR_RANDOM_32_BYTE_OR_LONGER_SECRET"
+dotnet run --project Core107/Core107.csproj
+```
+
+**macOS / Linux**
+
+```bash
+export C107_PLANNER_SHARED_SECRET="YOUR_RANDOM_32_BYTE_OR_LONGER_SECRET"
+dotnet run --project Core107/Core107.csproj
+```
+
+The planner binds to loopback by default. Do not expose port `5107` directly to the public internet.
 
 ### Step 4 — Start development mode
 
@@ -378,6 +417,8 @@ The development server uses port `3000` unless the `PORT` environment variable s
 npm run lint
 npm run test
 npm run build
+dotnet test Core107/Core107.Tests.csproj
+dotnet build src/Cloud107.CLI/Cloud107.CLI.csproj --configuration Release
 ```
 
 These commands run the configured lint, test, and production build tasks. A successful build does not replace runtime verification.
@@ -417,9 +458,10 @@ These commands run the configured lint, test, and production build tasks. A succ
 | API | TypeScript | Node.js 22 · Express 4 | HTTP / JSON |
 | Validation | TypeScript | Zod | API validation |
 | Database | SQL | PostgreSQL 15 · Drizzle | SQL |
-| Core | C# | .NET | Core/application boundary |
+| Core / planner | C# | .NET 8 | Authenticated internal planning service |
+| Update engine | C# | .NET 8 · NSec.Cryptography | Ed25519 manifest verification |
 | CLI | TypeScript | Node.js | Terminal / API |
-| Updates | TypeScript · shell | Node.js · Git | SHA-256 · Ed25519 |
+| Updates | C# · TypeScript | .NET 8 · Node.js | SHA-256 · Ed25519 (NSec.Cryptography) |
 | Containers | — | Docker Engine / Compose | OCI containers |
 | Orchestration | — | Kubernetes | Container orchestration; current or planned by subsystem |
 
