@@ -3,7 +3,18 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "scripts": { "build": "./build.sh" },
-  "dependencies": { "express": "4.21.2", "pg": "8.22.0" },
-  "devDependencies": { "esbuild": "^0.28.1", "postject": "1.0.0-beta.6" }
+  "scripts": {
+    "build": "./build.sh"
+  },
+  "dependencies": {
+    "express": "4.21.2",
+    "pg": "8.22.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.1",
+    "postject": "1.0.0-beta.6"
+  },
+  "engines": {
+    "node": ">=24.12.0"
+  }
 }
