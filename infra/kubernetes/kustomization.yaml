@@ -8,3 +8,4 @@ resources:
   - postgres.yaml
   - migration-job.yaml
   - cloud107.yaml
+  - core107-planner.yaml
