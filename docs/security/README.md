@@ -65,7 +65,7 @@ HTTP middleware
 API routes
 ```
 
-Cloud107 accepts an incoming `X-Correlation-ID` when supplied and otherwise generates one.
+Cloud107 accepts an incoming `X-Correlation-ID` only when it matches a bounded safe character set; invalid values are replaced with a generated ID. It generates a separate request ID for each request.
 
 Responses include:
 
@@ -109,9 +109,7 @@ The API application currently applies:
 - JSON request parsing
 - centralized error handling
 
-Helmet's Content Security Policy is currently disabled because the development setup uses Vite middleware.
-
-**Note:** The disabled CSP setting is an implementation detail that must not be documented as an active CSP control.
+Production responses now use an explicit Content Security Policy with same-origin defaults, no objects, no framing, and allowlisted Firebase/Google authentication endpoints. The Vite development server binds to loopback by default and uses exact allowed hostnames. COEP remains disabled deliberately for Firebase popup compatibility; COOP uses same-origin-allow-popups.
 
 **Reference:** [Helmet](https://helmetjs.github.io/) · [Express](https://expressjs.com/en/guide/using-middleware.html) · [CORS — MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS)
 
@@ -158,7 +156,7 @@ The API applies verified authentication middleware to protected v1 route groups.
 
 Unsigned development tokens, client-generated local operator tokens, and simulated WebAuthn tokens are rejected. The UI no longer automatically creates a local administrator identity after sign-out.
 
-**Important:** This repository uses a small Node.js Crypto-based verifier. Firebase's Admin SDK remains the preferred maintained abstraction when it is introduced with a committed dependency lockfile; any replacement must preserve the same fail-closed claim validation and tests.
+**Important:** This repository currently uses a Node.js Crypto-based verifier against Google's published Secure Token certificates to avoid requiring a service-account private key for basic self-hosted verification. It validates RS256 signature, issuer, audience, subject, exp, iat, auth_time, and a maximum one-hour token lifetime. It does not check token revocation or disabled-user status. Deployments that require immediate revocation must use Firebase Admin SDK verifyIdToken(token, true) with Application Default Credentials or another supported server identity.
 
 **Reference:** [Firebase ID-token verification](https://firebase.google.com/docs/auth/admin/verify-id-tokens) · [Node.js Crypto](https://nodejs.org/api/crypto.html) · [OWASP Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html) · [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)
 
@@ -290,3 +288,10 @@ The desktop agent and Workspace Runtime require configured credentials, WSS for 
 - Production error responses do not expose stack traces, SQL messages, filesystem paths, or internal exception details. Request IDs and validated correlation IDs are returned for diagnostics.
 - AI requests require positive provider input/output rates. Missing or zero rates disable the provider rather than treating requests as free.
 - AI budgets are reserved synchronously before each provider attempt to prevent concurrent preflight races within one process. Failed attempts retain their conservative estimate. The ledger is process-local and must be replaced with a transactional shared ledger before horizontal scaling.
+
+
+### 11. Database privilege separation
+
+The local Compose and Kubernetes deployment paths bootstrap three separate PostgreSQL roles: administrator, migration, and application. The administrator credential is used only by the bootstrap step; Drizzle migrations use cloud107_migrator; the API uses cloud107_app. The application role receives table DML and sequence usage grants, but not schema ownership or superuser privileges. Existing schema objects are transferred to the migration role during idempotent bootstrap.
+
+This bootstrap must be exercised against both a clean database volume and an existing database volume before calling the migration path production-ready. Keep the administrator password stable for an existing PostgreSQL data volume.
