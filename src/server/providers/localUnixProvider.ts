@@ -5,7 +5,7 @@ import { Workload } from '../types/workload';
 import * as os from 'os';
 import { spawn } from 'child_process';
 import { mkdir, copyFile, chmod, readFile, stat, realpath } from 'fs/promises';
-import { join, basename, resolve, relative } from 'path';
+import { join, basename, resolve, relative, isAbsolute, sep } from 'path';
 import * as fs from 'fs';
 
 const activeWorkloads = new Map<string, Workload>();
@@ -93,7 +93,7 @@ export class LocalUnixProvider implements NodeProvider {
     const allowedSourceRoot = await realpath(ARTIFACT_SOURCE_BASE_DIR).catch(() => {
       throw new Error('Artifact source directory is unavailable');
     });
-    if (typeof sourceFilePath !== 'string' || !sourceFilePath || sourceFilePath.includes('\\\\')) {
+    if (typeof sourceFilePath !== 'string' || !sourceFilePath || sourceFilePath.includes('\\')) {
       throw new Error('Invalid source file path');
     }
     const candidatePath = resolve(allowedSourceRoot, sourceFilePath);
@@ -102,8 +102,8 @@ export class LocalUnixProvider implements NodeProvider {
     if (
       sourceRelativePath === '' ||
       sourceRelativePath === '..' ||
-      sourceRelativePath.startsWith(`..${require('path').sep}`) ||
-      require('path').isAbsolute(sourceRelativePath)
+      sourceRelativePath.startsWith(`..${sep}`) ||
+      isAbsolute(sourceRelativePath)
     ) {
       throw new Error('Invalid source file path');
     }
