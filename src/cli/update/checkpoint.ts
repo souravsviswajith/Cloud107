@@ -70,6 +70,7 @@ export function createCheckpoint(currentVersion: string, targetVersion: string):
   const backupPath = assertContained(CHECKPOINTS_DIR, path.resolve(checkpointRoot, 'backup'));
   const stagedPath = assertContained(STAGED_DIR, path.resolve(STAGED_DIR, targetVersion));
 
+  fs.mkdirSync(checkpointRoot, { recursive: false, mode: 0o700 });
   fs.mkdirSync(backupPath, { recursive: false, mode: 0o700 });
   if (fs.existsSync(stagedPath)) fs.rmSync(stagedPath, { recursive: true, force: true });
   fs.mkdirSync(stagedPath, { recursive: false, mode: 0o700 });
