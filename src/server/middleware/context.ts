@@ -18,7 +18,7 @@ export const requestContextMiddleware = (req: Request, res: Response, next: Next
     requestId,
     startTime: Date.now(),
     ip: req.ip,
-    userAgent: rawUserAgent.replace(/[\\r\\n\\0-\\x1f\\x7f]/g, '').slice(0, 256),
+    userAgent: rawUserAgent.replace(/[\r\n\0-\x1f\x7f]/g, '').slice(0, 256),
   };
 
   req.context = context;
