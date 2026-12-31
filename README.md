@@ -512,3 +512,8 @@ AI provider calls remain disabled until a provider API key and positive pricing 
 Enter the provider's current published USD-per-million-token rates. Do not enter zero to represent an unknown or unconfigured price; an unpriced provider is not enabled. The default guardrails are USD 0.25 per user per UTC day and USD 0.05 per provider attempt. Override them with AI_DAILY_BUDGET_USD and AI_REQUEST_BUDGET_USD only after reviewing current provider pricing.
 
 The current budget ledger and API rate limiter are process-local protections for a single application instance. They are not a distributed billing system or a substitute for provider-side quotas. Do not horizontally scale the API until the ledger is moved to a transactional shared store and rate limiting is enforced at a shared gateway or datastore.
+
+
+## Current execution boundary
+
+Node inventory/registration, node-targeted workload inspection/log retrieval, deployment, and capability invocation intentionally return HTTP 501. They remain disabled until per-user node enrollment/ownership, service-to-service authentication, and the server-side authenticated WebSocket agent endpoint are implemented and tested. Workload creation, owner-scoped retrieval, and planning are separate capabilities; they do not imply that remote execution is available.
