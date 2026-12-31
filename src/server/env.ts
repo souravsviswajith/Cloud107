@@ -11,6 +11,7 @@ const envSchema = z
     SQL_PASSWORD: z.string().optional(),
     SQL_DB_NAME: z.string().optional(),
     FIREBASE_PROJECT_ID: z.string().trim().min(1).optional(),
+    C107_PLANNER_SHARED_SECRET: z.string().min(32).optional(),
   })
   .superRefine((data, ctx) => {
     const sqlKeys = ['SQL_HOST', 'SQL_USER', 'SQL_PASSWORD', 'SQL_DB_NAME'] as const;
@@ -25,6 +26,14 @@ const envSchema = z
           });
         }
       }
+    }
+
+    if (data.NODE_ENV === 'production' && !data.C107_PLANNER_SHARED_SECRET) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['C107_PLANNER_SHARED_SECRET'],
+        message: 'C107_PLANNER_SHARED_SECRET is required in production for authenticated planner requests',
+      });
     }
 
     if (data.NODE_ENV === 'production' && !data.FIREBASE_PROJECT_ID) {
