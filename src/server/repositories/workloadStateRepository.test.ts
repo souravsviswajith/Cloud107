@@ -3,7 +3,7 @@ import { WorkloadStateRepository } from './workloadStateRepository';
 import type { WorkloadRepresentation } from '../../core/workload';
 
 function makeWorkload(id: string): WorkloadRepresentation {
-  return {
+  return ({
     identity: {
       id,
       name: 'test workload',
@@ -18,7 +18,7 @@ function makeWorkload(id: string): WorkloadRepresentation {
     capabilities: {},
     constraints: [],
     dependencies: [],
-  };
+  } as unknown) as WorkloadRepresentation;
 }
 
 describe('WorkloadStateRepository ownership', () => {
