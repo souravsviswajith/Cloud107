@@ -8,7 +8,7 @@ interface ParsedVersion {
 }
 
 const SEMVER_PATTERN =
-  /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$/;
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
 function parseSemver(value: string): ParsedVersion {
   const match = SEMVER_PATTERN.exec(value);
@@ -46,8 +46,8 @@ function comparePrerelease(left: string[], right: string[]): number {
     if (b === undefined) return 1;
     if (a === b) continue;
 
-    const aNumeric = /^\\d+$/.test(a);
-    const bNumeric = /^\\d+$/.test(b);
+    const aNumeric = /^\d+$/.test(a);
+    const bNumeric = /^\d+$/.test(b);
     if (aNumeric && bNumeric) {
       const aNumber = BigInt(a);
       const bNumber = BigInt(b);
