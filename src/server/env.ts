@@ -3,6 +3,11 @@ import * as dotenv from 'dotenv';
 
 dotenv.config();
 
+const optionalNonEmptyString = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().trim().min(1).optional(),
+);
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
@@ -10,10 +15,19 @@ const envSchema = z
     SQL_USER: z.string().optional(),
     SQL_PASSWORD: z.string().optional(),
     SQL_DB_NAME: z.string().optional(),
-    FIREBASE_PROJECT_ID: z.string().trim().min(1).optional(),
-    C107_PLANNER_SHARED_SECRET: z.string().min(32).optional(),
-    C107_UPDATE_KEY_ID: z.string().trim().min(1).max(128).optional(),
-    C107_UPDATE_ED25519_PUBLIC_KEY: z.string().trim().regex(/^[A-Za-z0-9+/]+={0,2}$/).optional(),
+    FIREBASE_PROJECT_ID: optionalNonEmptyString,
+    C107_PLANNER_SHARED_SECRET: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(32).optional(),
+    ),
+    C107_UPDATE_KEY_ID: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().trim().min(1).max(128).optional(),
+    ),
+    C107_UPDATE_ED25519_PUBLIC_KEY: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().trim().regex(/^[A-Za-z0-9+/]+={0,2}$/).optional(),
+    ),
   })
   .superRefine((data, ctx) => {
     const sqlKeys = ['SQL_HOST', 'SQL_USER', 'SQL_PASSWORD', 'SQL_DB_NAME'] as const;
