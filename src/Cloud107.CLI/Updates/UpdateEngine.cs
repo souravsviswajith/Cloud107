@@ -69,6 +69,7 @@ public sealed class UpdateEngine
         var stopwatch = Stopwatch.StartNew();
         UpdateCheckpoint? activeCheckpoint = null;
         string? activationBackupPath = null;
+        string? stagingPathForCleanup = null;
         int step = 0;
 
         try
@@ -144,7 +145,12 @@ public sealed class UpdateEngine
             step = 5;
             progress?.Report(new UpdateProgressReport(71.0, $"Step 5/7: Fetching and staging release tree into {_stagingRoot}...", 0, 0));
 
-            var versionStagingPath = Path.Combine(_stagingRoot, $"v{manifest.Version}");
+            var versionStagingPath = Path.GetFullPath(Path.Combine(_stagingRoot, $"v{manifest.Version}"));
+            stagingPathForCleanup = versionStagingPath;
+            if (Directory.Exists(versionStagingPath))
+            {
+                Directory.Delete(versionStagingPath, recursive: true);
+            }
             await _updateSource.FetchAndStageArtifactsAsync(manifest, versionStagingPath, progress, cancellationToken);
 
             // Validate staged artifact SHA-256 tree against manifest
@@ -167,8 +173,21 @@ public sealed class UpdateEngine
 
             if (activationBackupPath != null && Directory.Exists(activationBackupPath))
             {
-                Directory.Delete(activationBackupPath, recursive: true);
-                activationBackupPath = null;
+                try
+                {
+                    Directory.Delete(activationBackupPath, recursive: true);
+                    activationBackupPath = null;
+                }
+                catch
+                {
+                    // Keep the recoverable backup if cleanup fails; do not roll back a healthy release.
+                }
+            }
+
+            if (stagingPathForCleanup != null && Directory.Exists(stagingPathForCleanup))
+            {
+                try { Directory.Delete(stagingPathForCleanup, recursive: true); }
+                catch { /* Staging cleanup is best-effort after successful activation. */ }
             }
 
             // -------------------------------------------------------------
@@ -196,7 +215,13 @@ public sealed class UpdateEngine
             if (activeCheckpoint != null)
             {
                 progress?.Report(new UpdateProgressReport(0.0, $"Fail-closed: Rolling back to checkpoint {activeCheckpoint.CheckpointId}...", 0, 0));
-                rollbackSucceeded = await ExecuteRollbackAsync(activeCheckpoint, activationBackupPath, cancellationToken);
+                rollbackSucceeded = await ExecuteRollbackAsync(activeCheckpoint, activationBackupPath, CancellationToken.None);
+            }
+
+            if (stagingPathForCleanup != null && Directory.Exists(stagingPathForCleanup))
+            {
+                try { Directory.Delete(stagingPathForCleanup, recursive: true); }
+                catch { /* Preserve the original update failure; operator can inspect stale staging. */ }
             }
 
             return new UpdateExecutionResult(
