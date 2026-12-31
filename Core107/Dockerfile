@@ -19,4 +19,6 @@ COPY --from=build /app/publish ./
 ENV C107_PLANNER_BIND=http://0.0.0.0:5107
 EXPOSE 5107
 
+USER $APP_UID
+
 ENTRYPOINT ["dotnet", "Core107.dll"]
