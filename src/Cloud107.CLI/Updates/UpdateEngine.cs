@@ -68,6 +68,7 @@ public sealed class UpdateEngine
     {
         var stopwatch = Stopwatch.StartNew();
         UpdateCheckpoint? activeCheckpoint = null;
+        string? activationBackupPath = null;
         int step = 0;
 
         try
@@ -150,7 +151,7 @@ public sealed class UpdateEngine
             ValidateStagedArtifactHashes(versionStagingPath, manifest.Artifacts);
 
             // Execute atomic directory swap / activation
-            await ActivateStagedReleaseAsync(versionStagingPath, _installRoot, cancellationToken);
+            activationBackupPath = await ActivateStagedReleaseAsync(versionStagingPath, _installRoot, cancellationToken);
 
             // -------------------------------------------------------------
             // Step 6: Post-Update Daemon Health Checks
@@ -162,6 +163,12 @@ public sealed class UpdateEngine
             if (!isHealthy)
             {
                 throw new InvalidOperationException("Post-update health check probe failed: Daemon failed to report healthy status.");
+            }
+
+            if (activationBackupPath != null && Directory.Exists(activationBackupPath))
+            {
+                Directory.Delete(activationBackupPath, recursive: true);
+                activationBackupPath = null;
             }
 
             // -------------------------------------------------------------
@@ -189,7 +196,7 @@ public sealed class UpdateEngine
             if (activeCheckpoint != null)
             {
                 progress?.Report(new UpdateProgressReport(0.0, $"Fail-closed: Rolling back to checkpoint {activeCheckpoint.CheckpointId}...", 0, 0));
-                rollbackSucceeded = await ExecuteRollbackAsync(activeCheckpoint, cancellationToken);
+                rollbackSucceeded = await ExecuteRollbackAsync(activeCheckpoint, activationBackupPath, cancellationToken);
             }
 
             return new UpdateExecutionResult(
@@ -368,27 +375,88 @@ public sealed class UpdateEngine
         return await Task.FromResult(checkpoint);
     }
 
-    private async Task ActivateStagedReleaseAsync(string stagingPath, string targetPath, CancellationToken cancellationToken)
+    private async Task<string?> ActivateStagedReleaseAsync(
+        string stagingPath,
+        string targetPath,
+        CancellationToken cancellationToken)
     {
-        Directory.CreateDirectory(targetPath);
-        CopyDirectory(stagingPath, targetPath);
-        await Task.CompletedTask;
+        cancellationToken.ThrowIfCancellationRequested();
+        var fullTargetPath = Path.GetFullPath(targetPath);
+        var parentDirectory = Path.GetDirectoryName(fullTargetPath)
+            ?? throw new InvalidOperationException("Install root must have a parent directory.");
+        Directory.CreateDirectory(parentDirectory);
+
+        var activationId = Guid.NewGuid().ToString("N");
+        var nextPath = Path.Combine(parentDirectory, $".cloud107-next-{activationId}");
+        var backupPath = Path.Combine(parentDirectory, $".cloud107-rollback-{activationId}");
+
+        try
+        {
+            CopyDirectory(stagingPath, nextPath);
+            if (Directory.Exists(fullTargetPath))
+            {
+                Directory.Move(fullTargetPath, backupPath);
+            }
+
+            try
+            {
+                Directory.Move(nextPath, fullTargetPath);
+            }
+            catch
+            {
+                if (Directory.Exists(backupPath) && !Directory.Exists(fullTargetPath))
+                {
+                    Directory.Move(backupPath, fullTargetPath);
+                }
+                throw;
+            }
+
+            await Task.CompletedTask;
+            return Directory.Exists(backupPath) ? backupPath : null;
+        }
+        catch
+        {
+            if (Directory.Exists(nextPath))
+            {
+                Directory.Delete(nextPath, recursive: true);
+            }
+            throw;
+        }
     }
 
-    private async Task<bool> ExecuteRollbackAsync(UpdateCheckpoint checkpoint, CancellationToken cancellationToken)
+    private async Task<bool> ExecuteRollbackAsync(
+        UpdateCheckpoint checkpoint,
+        string? activationBackupPath,
+        CancellationToken cancellationToken)
     {
         try
         {
-            if (Directory.Exists(checkpoint.BackupDirectoryPath))
+            cancellationToken.ThrowIfCancellationRequested();
+            if (activationBackupPath != null && Directory.Exists(activationBackupPath))
             {
-                var backupBin = Path.Combine(checkpoint.BackupDirectoryPath, "bin");
-                if (Directory.Exists(backupBin))
+                if (Directory.Exists(_installRoot))
                 {
-                    CopyDirectory(backupBin, _installRoot);
+                    Directory.Delete(_installRoot, recursive: true);
                 }
+                Directory.Move(activationBackupPath, _installRoot);
+                return true;
             }
 
-            return await Task.FromResult(true);
+            if (Directory.Exists(_installRoot))
+            {
+                Directory.Delete(_installRoot, recursive: true);
+            }
+
+            var backupBin = Path.Combine(checkpoint.BackupDirectoryPath, "bin");
+            if (Directory.Exists(backupBin))
+            {
+                var restorePath = $"{_installRoot}.restore-{Guid.NewGuid():N}";
+                CopyDirectory(backupBin, restorePath);
+                Directory.Move(restorePath, _installRoot);
+            }
+
+            await Task.CompletedTask;
+            return true;
         }
         catch
         {
