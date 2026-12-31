@@ -26,6 +26,7 @@ if [[ ! -f .env ]]; then
 
   [[ "$FIREBASE_API_KEY" =~ ^[A-Za-z0-9_-]{20,}$ ]] || fail "Firebase API key format is invalid."
   [[ "$FIREBASE_PROJECT_ID" =~ ^[a-z][a-z0-9-]{4,62}$ ]] || fail "Firebase Project ID format is invalid."
+  [[ "$FIREBASE_AUTH_DOMAIN" =~ ^[A-Za-z0-9.-]+$ ]] || fail "Firebase Auth domain format is invalid."
 
   DB_SECRET="$(new_secret)"
   PLANNER_SECRET="$(new_secret)"
@@ -54,6 +55,62 @@ else
   done
   planner_secret="$(sed -n 's/^C107_PLANNER_SHARED_SECRET=//p' .env | head -n1)"
   [[ "${#planner_secret}" -ge 32 ]] || fail "C107_PLANNER_SHARED_SECRET must contain at least 32 characters."
+  grep -Eq '^FIREBASE_API_KEY=[A-Za-z0-9_-]{20,}
+fi
+
+docker compose config --quiet || fail "Docker Compose configuration is invalid. Review .env and docker-compose.yml."
+docker compose up --build -d || fail "Cloud107 could not start. Inspect logs with: docker compose logs --tail=200"
+
+ready=false
+for _ in $(seq 1 30); do
+  if curl --fail --silent --show-error --max-time 3 http://127.0.0.1:3000/api/v1/health >/dev/null 2>&1; then
+    ready=true
+    break
+  fi
+  sleep 2
+done
+
+[[ "$ready" == true ]] || fail "Cloud107 did not become healthy. Inspect: docker compose logs --tail=200 cloud107 core107-planner postgres"
+printf '[cloud107] Cloud107 is running at http://localhost:3000\n'
+
+if command -v open >/dev/null 2>&1; then
+  open http://localhost:3000
+elif command -v xdg-open >/dev/null 2>&1; then
+  xdg-open http://localhost:3000 >/dev/null 2>&1 &
+else
+  printf 'Open http://localhost:3000 in your browser.\n'
+fi
+ .env || fail "FIREBASE_API_KEY is invalid."
+  grep -Eq '^FIREBASE_PROJECT_ID=[a-z][a-z0-9-]{4,62}
+fi
+
+docker compose config --quiet || fail "Docker Compose configuration is invalid. Review .env and docker-compose.yml."
+docker compose up --build -d || fail "Cloud107 could not start. Inspect logs with: docker compose logs --tail=200"
+
+ready=false
+for _ in $(seq 1 30); do
+  if curl --fail --silent --show-error --max-time 3 http://127.0.0.1:3000/api/v1/health >/dev/null 2>&1; then
+    ready=true
+    break
+  fi
+  sleep 2
+done
+
+[[ "$ready" == true ]] || fail "Cloud107 did not become healthy. Inspect: docker compose logs --tail=200 cloud107 core107-planner postgres"
+printf '[cloud107] Cloud107 is running at http://localhost:3000\n'
+
+if command -v open >/dev/null 2>&1; then
+  open http://localhost:3000
+elif command -v xdg-open >/dev/null 2>&1; then
+  xdg-open http://localhost:3000 >/dev/null 2>&1 &
+else
+  printf 'Open http://localhost:3000 in your browser.\n'
+fi
+ .env || fail "FIREBASE_PROJECT_ID is invalid."
+  if grep -Eqi '^(SQL_ADMIN_PASSWORD|SQL_PASSWORD|C107_PLANNER_SHARED_SECRET)=(change-this|replace-with|your_)' .env; then
+    fail "Replace all placeholder secrets in .env before starting Cloud107."
+  fi
+  chmod 600 .env
 fi
 
 docker compose config --quiet || fail "Docker Compose configuration is invalid. Review .env and docker-compose.yml."
