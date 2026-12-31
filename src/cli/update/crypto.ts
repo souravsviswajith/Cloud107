@@ -40,7 +40,6 @@ export function computeFileSha256(filePath: string): string {
     throw new Error('Artifact is not a regular file or exceeds the permitted size');
   }
   const hash = crypto.createHash('sha256');
-  const stream = fs.createReadStream(filePath);
   const fd = fs.openSync(filePath, 'r');
   try {
     const buffer = Buffer.allocUnsafe(1024 * 1024);
@@ -53,7 +52,6 @@ export function computeFileSha256(filePath: string): string {
     return hash.digest('hex');
   } finally {
     fs.closeSync(fd);
-    stream.destroy();
   }
 }
 
