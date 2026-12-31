@@ -1,6 +1,6 @@
 import { mkdir, access, realpath, writeFile, rename, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { artifactReferenceSchema, type ArtifactReference } from './artifact';
 import type { ArtifactStore } from './artifact-store';
 import type { NodeCapability } from './node-registry';
@@ -36,9 +36,27 @@ export async function ensureArtifact(
 
   try {
     await access(target);
-    return { available: true, distributed: false, path: target };
-  } catch {
-    // Continue with distribution.
+    const existingRealPath = await realpath(target);
+    const existingRelativePath = relative(root, existingRealPath);
+    if (
+      existingRelativePath === '..' ||
+      existingRelativePath.startsWith(`..${sep}`) ||
+      isAbsolute(existingRelativePath)
+    ) {
+      throw new Error('Existing artifact resolves outside node artifact root');
+    }
+    const existingData = await import('node:fs/promises').then(({ readFile }) => readFile(existingRealPath));
+    const existingHash = `sha256:${createHash('sha256').update(existingData).digest('hex')}`;
+    if (existingHash.toLowerCase() === artifact.hash.toLowerCase()) {
+      return { available: true, distributed: false, path: target };
+    }
+    throw new Error('Existing node artifact failed integrity verification');
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('outside node artifact root')) throw error;
+    if (error instanceof Error && error.message.includes('failed integrity verification')) {
+      throw error;
+    }
+    // Missing artifact: continue with distribution.
   }
 
   if (!(await store.exists(artifact))) {
