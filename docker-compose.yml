@@ -57,8 +57,6 @@ services:
       SQL_USER: cloud107_migrator
       SQL_PASSWORD: ${SQL_MIGRATION_PASSWORD:?SQL_MIGRATION_PASSWORD is required}
       SQL_DB_NAME: ${SQL_DB_NAME:-cloud107}
-      SQL_ADMIN_USER: ${SQL_ADMIN_USER:-postgres}
-      SQL_ADMIN_PASSWORD: ${SQL_ADMIN_PASSWORD:?SQL_ADMIN_PASSWORD is required}
     networks:
       - backend
 
