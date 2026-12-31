@@ -35,11 +35,11 @@ This document maps Cloud107 controls to the language, framework, SDK, and platfo
 | .NET cryptography | Fixed-time signature comparison and cryptographic exception handling | [Cryptographic signatures in .NET](https://learn.microsoft.com/dotnet/standard/security/cryptographic-signatures) |
 | .NET filesystem | Contained staging paths and same-volume directory activation | [System.IO](https://learn.microsoft.com/dotnet/api/system.io) |
 
-The updater project targets .NET 8 and uses NSec.Cryptography 25.4.0, the package line compatible with .NET 8. The default public key is intentionally empty: update verification fails unless a 32-byte Ed25519 public key and matching key ID are configured. No placeholder key is trusted.
+The updater project targets .NET 8 and uses NSec.Cryptography 25.4.0, the package line compatible with .NET 8. The default public key is intentionally empty: update verification fails unless a valid Ed25519 SubjectPublicKeyInfo public key and matching key ID are configured. No placeholder key is trusted.
 
 Required updater configuration:
 
-- C107_UPDATE_ED25519_PUBLIC_KEY: Base64-encoded 32-byte Ed25519 public key.
+- C107_UPDATE_ED25519_PUBLIC_KEY: Base64-encoded DER SubjectPublicKeyInfo (PKIX) Ed25519 public key.
 - C107_UPDATE_KEY_ID: exact key identifier expected in signed release manifests.
 
 Never place the signing private key in Cloud107 runtime configuration or the source repository.
