@@ -45,6 +45,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Docker Engine is not running. Start Docker Desktop and run setup again." }
 
     $envPath = Join-Path $repoRoot ".env"
+    if (Test-Path -LiteralPath $envPath) {
+        $envItem = Get-Item -LiteralPath $envPath -Force
+        if (($envItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { throw ".env must be a regular file, not a symlink or reparse point." }
+    }
     $values = @{}
     if (Test-Path -LiteralPath $envPath) {
         $values = Read-EnvValues (Get-Content -Raw -LiteralPath $envPath)
@@ -117,7 +121,7 @@ try {
     }
     $content = ($lines -join "`n") + "`n"
     $encoding = New-Object System.Text.UTF8Encoding($false)
-    $temporaryPath = $envPath + ".tmp"
+    $temporaryPath = $envPath + "." + [Guid]::NewGuid().ToString("N") + ".tmp"
     [System.IO.File]::WriteAllText($temporaryPath, $content, $encoding)
     Move-Item -LiteralPath $temporaryPath -Destination $envPath -Force
     Protect-EnvFile -Path $envPath
