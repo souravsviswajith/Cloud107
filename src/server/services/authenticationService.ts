@@ -92,7 +92,16 @@ export class AuthenticationService {
         throw new Error('Token claims are invalid or expired');
       }
 
-      const certificates = await this.getCertificates();
+      let certificates: Record<string, string>;
+      try {
+        certificates = await this.getCertificates();
+      } catch {
+        throw new ApiError(
+          'Authentication provider is temporarily unavailable',
+          503,
+          ErrorCode.SYSTEM_ERROR,
+        );
+      }
       const certificate = certificates[header.kid];
       if (!certificate) throw new Error('Unknown signing key');
 
@@ -143,7 +152,7 @@ export class AuthenticationService {
     }
 
     const cacheControl = response.headers.get('cache-control') || '';
-    const maxAgeMatch = /(?:^|,)\\s*max-age=(\\d+)/i.exec(cacheControl);
+    const maxAgeMatch = /(?:^|,)\s*max-age=(\d+)/i.exec(cacheControl);
     const maxAgeSeconds = maxAgeMatch ? Number(maxAgeMatch[1]) : 300;
     certificateCache = {
       certificates,
