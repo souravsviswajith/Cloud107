@@ -1,0 +1,23 @@
+-- Idempotent bootstrap for least-privilege Cloud107 database roles.
+-- Run as the PostgreSQL administrator; never use the admin role for the API or migrations.
+
+SELECT format('CREATE ROLE cloud107_migrator LOGIN PASSWORD %L', :'migration_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cloud107_migrator') \gexec;
+SELECT format('ALTER ROLE cloud107_migrator WITH LOGIN PASSWORD %L', :'migration_password') \gexec;
+
+SELECT format('CREATE ROLE cloud107_app LOGIN PASSWORD %L', :'app_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cloud107_app') \gexec;
+SELECT format('ALTER ROLE cloud107_app WITH LOGIN PASSWORD %L', :'app_password') \gexec;
+
+GRANT CONNECT ON DATABASE cloud107 TO cloud107_migrator, cloud107_app;
+ALTER SCHEMA public OWNER TO cloud107_migrator;
+GRANT USAGE, CREATE ON SCHEMA public TO cloud107_migrator;
+GRANT USAGE ON SCHEMA public TO cloud107_app;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO cloud107_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO cloud107_app;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE cloud107_migrator IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO cloud107_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE cloud107_migrator IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO cloud107_app;
