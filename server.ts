@@ -5,7 +5,9 @@ import { createServer as createViteServer } from 'vite';
 import { app } from './src/server/app';
 
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = '127.0.0.1';
+// Development (including Vite middleware) is loopback-only. Production serves
+// the built static bundle and must be reachable through the container network.
+const HOST = process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1';
 
 async function startServer() {
   // Mount Vite middleware for development
