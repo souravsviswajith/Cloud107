@@ -13,6 +13,11 @@ describe('AI budget ledger', () => {
     expect(estimateCost(1000, 1000, 1, 2)).toBe(0.003);
   });
 
+  it('rejects missing or zero provider pricing instead of estimating a free request', () => {
+    expect(() => estimateCost(1000, 1000, 0, 0)).toThrow(/positive provider price rates/);
+    expect(() => estimateCost(-1, 1000, 1, 2)).toThrow(/positive provider price rates/);
+  });
+
   it('uses UTC day boundaries', () => {
     expect(utcDay(day)).toBe('2026-10-19');
   });
@@ -20,6 +25,15 @@ describe('AI budget ledger', () => {
   it('rejects requests above the per-request limit', () => {
     expect(() => ledger.assertCanSpend('budget-test-request', 0.061, day))
       .toThrow(BudgetExceededError);
+  });
+
+  it('reserves budget before external work and settles actual usage atomically', () => {
+    const user = 'budget-test-reservation';
+    const reservation = ledger.reserve(user, 0.03, day);
+    expect(ledger.get(user, day).spentUsd).toBe(0.03);
+    const settled = ledger.settle(reservation, 0.02, 10, 5);
+    expect(settled).toMatchObject({ spentUsd: 0.02, requests: 1, inputTokens: 10, outputTokens: 5 });
+    expect(() => ledger.settle(reservation, 0.02, 10, 5)).toThrow(/missing or already settled/);
   });
 
   it('tracks per-user daily spend and token totals', () => {

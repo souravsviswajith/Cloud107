@@ -17,16 +17,31 @@ variable "instance_type" {
   default = "g5.2xlarge" # Includes NVIDIA A10G GPU for hardware encoding/CUDA
 }
 
+variable "packer_source_cidr" {
+  type        = string
+  description = "Public IPv4 CIDR of the Packer builder host, for example 203.0.113.10/32."
+
+  validation {
+    condition     = can(cidrhost(var.packer_source_cidr, 0))
+    error_message = "packer_source_cidr must be a valid IP CIDR."
+  }
+}
+
 source "amazon-ebs" "windows_11_golden" {
-  ami_name      = "cloud-workspace-win11-golden-{{timestamp}}"
+  ami_name      = "cloud-workspace-windows-server-2022-base-{{timestamp}}"
   instance_type = var.instance_type
   region        = var.region
   communicator  = "winrm"
   winrm_username = "Administrator"
-  winrm_use_ssl  = true
-  winrm_insecure = true
+  winrm_port     = 5985
+  winrm_use_ssl  = false
+  winrm_use_ntlm = true
+  winrm_insecure = false
 
-  # Start from a clean Windows Server 2022 / Windows 11 base image
+  # Never use Packer's default 0.0.0.0/0 temporary security-group source.
+  temporary_security_group_source_cidrs = [var.packer_source_cidr]
+
+  # Start from a clean Windows Server 2022 base image
   source_ami_filter {
     filters = {
       name                = "Windows_Server-2022-English-Full-Base-*"
@@ -37,7 +52,9 @@ source "amazon-ebs" "windows_11_golden" {
     owners      = ["amazon"]
   }
 
-  user_data_file = "./scripts/bootstrap-winrm.txt"
+  user_data = templatefile("${path.root}/scripts/bootstrap-winrm.ps1.tmpl", {
+    packer_source_cidr = var.packer_source_cidr
+  })
 
   launch_block_device_mappings {
     device_name           = "/dev/sda1"
@@ -48,7 +65,7 @@ source "amazon-ebs" "windows_11_golden" {
 }
 
 build {
-  name    = "cloud-workspace-golden"
+  name    = "cloud-workspace-windows-server-2022-base"
   sources = ["source.amazon-ebs.windows_11_golden"]
 
   # 1. Install Package Manager (Chocolatey / Winget)
@@ -71,10 +88,12 @@ build {
     script = "./scripts/04-optimize-os.ps1"
   }
 
-  # 5. Sysprep to generalize the image
+  # 5. Close the temporary Packer WinRM firewall path, then generalize the image.
   provisioner "powershell" {
     inline = [
-      "C:\\Windows\\System32\\Sysprep\\sysprep.exe /generalize /oobe /quit /quiet"
+      "Remove-NetFirewallRule -Name 'Cloud107-Packer-WinRM' -ErrorAction SilentlyContinue",
+      "$p = Start-Process -FilePath 'C:\\Windows\\System32\\Sysprep\\sysprep.exe' -ArgumentList '/generalize /oobe /quit /quiet' -Wait -PassThru",
+      "if ($p.ExitCode -ne 0) { throw ('Sysprep failed with exit code ' + $p.ExitCode) }"
     ]
   }
 }

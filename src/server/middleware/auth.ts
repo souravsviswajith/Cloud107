@@ -22,11 +22,11 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
     const decodedToken = await authService.verifyToken(token);
     req.user = {
       uid: decodedToken.uid,
-      email: decodedToken.email || 'operator@cloud107.local',
+      email: decodedToken.email,
     };
     if (req.context) {
       req.context.userId = decodedToken.uid;
-      req.context.email = decodedToken.email || 'operator@cloud107.local';
+      req.context.email = decodedToken.email;
     }
     next();
   } catch (error) {

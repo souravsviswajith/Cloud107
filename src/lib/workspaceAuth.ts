@@ -8,48 +8,37 @@ import {
 } from 'firebase/auth';
 import { ensureFirebaseServices } from './firebase';
 
-export const WORKSPACE_SCOPES = [
-  'https://www.googleapis.com/auth/drive',
-  'https://www.googleapis.com/auth/drive.activity',
-  'https://www.googleapis.com/auth/drive.activity.readonly',
-  'https://www.googleapis.com/auth/drive.appdata',
-  'https://www.googleapis.com/auth/drive.apps.readonly',
-  'https://www.googleapis.com/auth/drive.file',
-  'https://www.googleapis.com/auth/drive.install',
-  'https://www.googleapis.com/auth/drive.meet.readonly',
-  'https://www.googleapis.com/auth/drive.metadata',
-  'https://www.googleapis.com/auth/drive.metadata.readonly',
-  'https://www.googleapis.com/auth/drive.photos.readonly',
-  'https://www.googleapis.com/auth/drive.readonly',
-  'https://www.googleapis.com/auth/drive.scripts',
-  'https://www.googleapis.com/auth/spreadsheets',
-  'https://www.googleapis.com/auth/spreadsheets.readonly',
-  'https://mail.google.com/',
-  'https://www.googleapis.com/auth/gmail.addons.current.action.compose',
-  'https://www.googleapis.com/auth/gmail.addons.current.message.action',
-  'https://www.googleapis.com/auth/gmail.addons.current.message.metadata',
-  'https://www.googleapis.com/auth/gmail.addons.current.message.readonly',
-  'https://www.googleapis.com/auth/gmail.compose',
-  'https://www.googleapis.com/auth/gmail.insert',
-  'https://www.googleapis.com/auth/gmail.labels',
-  'https://www.googleapis.com/auth/gmail.metadata',
-  'https://www.googleapis.com/auth/gmail.modify',
-  'https://www.googleapis.com/auth/gmail.readonly',
-  'https://www.googleapis.com/auth/gmail.send',
-  'https://www.googleapis.com/auth/gmail.settings.basic',
-  'https://www.googleapis.com/auth/gmail.settings.sharing',
-] as const;
+// Request only file-scoped access. Gmail, Drive-wide, script, and sharing scopes
+// are not required by the current Cloud107 workspace integration.
+export const WORKSPACE_SCOPES = ['https://www.googleapis.com/auth/drive.file'] as const;
 
-let firebaseAuth: Auth | null = null;
-const provider = new GoogleAuthProvider();
-
-for (const scope of WORKSPACE_SCOPES) {
-  provider.addScope(scope);
+interface CachedWorkspaceToken {
+  uid: string;
+  accessToken: string;
+  expiresAt: number;
 }
 
-// Keep OAuth access tokens strictly in memory — never persist in localStorage or sessionStorage.
+const ACCESS_TOKEN_TTL_MS = 50 * 60 * 1000;
+let firebaseAuth: Auth | null = null;
+const provider = new GoogleAuthProvider();
+for (const scope of WORKSPACE_SCOPES) provider.addScope(scope);
+
+// Access tokens remain memory-only, are bound to the Firebase UID, and expire
+// conservatively before Google's normal OAuth access-token lifetime.
 let isSigningIn = false;
-let cachedAccessToken: string | null = null;
+let cachedAccessToken: CachedWorkspaceToken | null = null;
+
+function getValidCachedToken(uid: string, now = Date.now()): string | null {
+  if (
+    !cachedAccessToken ||
+    cachedAccessToken.uid !== uid ||
+    cachedAccessToken.expiresAt <= now
+  ) {
+    cachedAccessToken = null;
+    return null;
+  }
+  return cachedAccessToken.accessToken;
+}
 
 async function ensureFirebaseAuth(): Promise<Auth> {
   if (firebaseAuth) return firebaseAuth;
@@ -69,9 +58,11 @@ export function initWorkspaceAuth(
     .then((authInstance) => {
       if (cancelled) return;
       unsubscribe = onAuthStateChanged(authInstance, (user: User | null) => {
+        if (cancelled) return;
         if (user) {
-          if (cachedAccessToken) {
-            onAuthSuccess?.(user, cachedAccessToken);
+          const token = getValidCachedToken(user.uid);
+          if (token) {
+            onAuthSuccess?.(user, token);
           } else if (!isSigningIn) {
             cachedAccessToken = null;
             onAuthFailure?.();
@@ -83,9 +74,7 @@ export function initWorkspaceAuth(
       });
     })
     .catch(() => {
-      if (!cancelled) {
-        onAuthFailure?.();
-      }
+      if (!cancelled) onAuthFailure?.();
     });
 
   return () => {
@@ -103,19 +92,30 @@ export async function googleSignIn(): Promise<{ user: User; accessToken: string 
     if (!credential?.accessToken) {
       throw new Error('Failed to obtain Google Workspace access token from sign-in.');
     }
-    cachedAccessToken = credential.accessToken;
-    return { user: result.user, accessToken: cachedAccessToken };
+    const accessToken = credential.accessToken;
+    cachedAccessToken = {
+      uid: result.user.uid,
+      accessToken,
+      expiresAt: Date.now() + ACCESS_TOKEN_TTL_MS,
+    };
+    return { user: result.user, accessToken };
   } finally {
     isSigningIn = false;
   }
 }
 
 export async function getWorkspaceAccessToken(): Promise<string | null> {
-  return cachedAccessToken;
+  const authInstance = firebaseAuth ?? (await ensureFirebaseAuth());
+  const user = authInstance.currentUser;
+  if (!user) {
+    cachedAccessToken = null;
+    return null;
+  }
+  return getValidCachedToken(user.uid);
 }
 
 export async function googleSignOut(): Promise<void> {
   const authInstance = firebaseAuth ?? (await ensureFirebaseAuth());
-  await signOut(authInstance);
   cachedAccessToken = null;
+  await signOut(authInstance);
 }

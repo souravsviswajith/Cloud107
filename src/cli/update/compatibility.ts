@@ -1,28 +1,74 @@
 import { CompatibilityReport, SystemEnvironment, UpdateManifest } from './types';
 
-/**
- * Parses and compares semantic versions (MAJOR.MINOR.PATCH)
- * Returns -1 if v1 < v2, 0 if v1 == v2, 1 if v1 > v2
- */
-export function compareSemver(v1: string, v2: string): number {
-  const parse = (v: string) => {
-    const clean = v.replace(/^v/, '').split('-')[0];
-    const parts = clean.split('.').map((p) => parseInt(p, 10) || 0);
-    return [parts[0] || 0, parts[1] || 0, parts[2] || 0];
-  };
+interface ParsedVersion {
+  major: number;
+  minor: number;
+  patch: number;
+  prerelease: string[];
+}
 
-  const [maj1, min1, pat1] = parse(v1);
-  const [maj2, min2, pat2] = parse(v2);
+const SEMVER_PATTERN =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
-  if (maj1 !== maj2) return maj1 > maj2 ? 1 : -1;
-  if (min1 !== min2) return min1 > min2 ? 1 : -1;
-  if (pat1 !== pat2) return pat1 > pat2 ? 1 : -1;
+function parseSemver(value: string): ParsedVersion {
+  const match = SEMVER_PATTERN.exec(value);
+  if (!match) throw new Error('Invalid semantic version: ' + value);
+  const parts = [Number(match[1]), Number(match[2]), Number(match[3])];
+  if (parts.some((part) => !Number.isSafeInteger(part))) {
+    throw new Error('Semantic version component exceeds safe integer range: ' + value);
+  }
+  const prerelease = match[4] ? match[4].split('.') : [];
+  if (prerelease.some((part) => /^0[0-9]+$/.test(part))) {
+    throw new Error('Numeric prerelease identifiers must not contain leading zeroes: ' + value);
+  }
+  return { major: parts[0], minor: parts[1], patch: parts[2], prerelease };
+}
+
+export function isValidSemver(value: string): boolean {
+  try {
+    parseSemver(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function comparePrerelease(left: string[], right: string[]): number {
+  if (left.length === 0 && right.length === 0) return 0;
+  if (left.length === 0) return 1;
+  if (right.length === 0) return -1;
+
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    const a = left[index];
+    const b = right[index];
+    if (a === undefined) return -1;
+    if (b === undefined) return 1;
+    if (a === b) continue;
+
+    const aNumeric = /^\d+$/.test(a);
+    const bNumeric = /^\d+$/.test(b);
+    if (aNumeric && bNumeric) {
+      const aNumber = BigInt(a);
+      const bNumber = BigInt(b);
+      return aNumber > bNumber ? 1 : -1;
+    }
+    if (aNumeric !== bNumeric) return aNumeric ? -1 : 1;
+    return a > b ? 1 : -1;
+  }
   return 0;
 }
 
-/**
- * Verifies system and runtime compatibility for an incoming update manifest.
- */
+/** Strict semantic-version comparison. Invalid inputs throw instead of coercing. */
+export function compareSemver(v1: string, v2: string): number {
+  const a = parseSemver(v1);
+  const b = parseSemver(v2);
+  if (a.major !== b.major) return a.major > b.major ? 1 : -1;
+  if (a.minor !== b.minor) return a.minor > b.minor ? 1 : -1;
+  if (a.patch !== b.patch) return a.patch > b.patch ? 1 : -1;
+  return comparePrerelease(a.prerelease, b.prerelease);
+}
+
 export function verifyCompatibility(
   manifest: UpdateManifest,
   currentEnv: SystemEnvironment,
@@ -30,68 +76,62 @@ export function verifyCompatibility(
   const errors: string[] = [];
   const warnings: string[] = [];
 
-  // 1. Version check: Target version must not be older than current unless explicitly allowed
-  const targetVsCurrent = compareSemver(manifest.version, currentEnv.version);
-  if (targetVsCurrent < 0) {
-    warnings.push(
-      `Downgrade warning: Target version (${manifest.version}) is lower than currently installed (${currentEnv.version}).`,
-    );
-  } else if (targetVsCurrent === 0) {
-    warnings.push(`Target version (${manifest.version}) is already installed.`);
+  let targetVsCurrent = 0;
+  let currentVsMin = 0;
+  try {
+    targetVsCurrent = compareSemver(manifest.version, currentEnv.version);
+    currentVsMin = compareSemver(currentEnv.version, manifest.minSupportedVersion);
+  } catch (error) {
+    errors.push(error instanceof Error ? error.message : 'Invalid semantic version.');
   }
 
-  // 2. Minimum Supported Version check: current version must be >= manifest.minSupportedVersion
-  const currentVsMin = compareSemver(currentEnv.version, manifest.minSupportedVersion);
-  let versionCompatible = true;
+  if (targetVsCurrent <= 0) {
+    errors.push('Update target must be a strictly newer version than the installed version.');
+  }
   if (currentVsMin < 0) {
-    versionCompatible = false;
     errors.push(
-      `Incompatible base version: Installed version (${currentEnv.version}) is lower than the minimum required upgrade base (${manifest.minSupportedVersion}). Please perform intermediate upgrades first.`,
+      'Installed version ' + currentEnv.version +
+      ' is below the minimum supported base version ' + manifest.minSupportedVersion + '.',
     );
   }
 
-  // 3. Platform & Architecture check
+  const currentPlatformKey = currentEnv.platform + '-' + currentEnv.arch;
   let platformCompatible = true;
-  const currentPlatformKey = `${currentEnv.platform}-${currentEnv.arch}`;
   if (manifest.targetPlatform !== 'any' && manifest.targetPlatform !== currentPlatformKey) {
-    // If platform target is generic or matches
-    const matchesPlatform =
-      (manifest.targetPlatform === 'linux-x64' &&
-        currentEnv.platform === 'linux' &&
-        currentEnv.arch === 'x64') ||
-      (manifest.targetPlatform === 'darwin-arm64' &&
-        currentEnv.platform === 'darwin' &&
-        currentEnv.arch === 'arm64') ||
-      (manifest.targetPlatform === 'win-x64' &&
-        currentEnv.platform === 'win32' &&
-        currentEnv.arch === 'x64');
-
-    if (!matchesPlatform) {
-      platformCompatible = false;
-      errors.push(
-        `Incompatible target platform: Update is compiled for ${manifest.targetPlatform}, but current host is ${currentPlatformKey}.`,
-      );
-    }
+    platformCompatible = false;
+    errors.push('Update target platform ' + manifest.targetPlatform + ' does not match host ' + currentPlatformKey + '.');
   }
 
-  // 4. Schema version compatibility
+  const knownPlatforms = new Set(['linux-x64', 'darwin-arm64', 'win-x64', 'any']);
+  if (!knownPlatforms.has(manifest.targetPlatform)) {
+    platformCompatible = false;
+    errors.push('Unsupported update target platform: ' + manifest.targetPlatform);
+  }
+
+  const knownArchitectures = new Set(['x64', 'arm64', 'any']);
+  if (!knownArchitectures.has(manifest.targetArchitecture)) {
+    platformCompatible = false;
+    errors.push('Unsupported update target architecture: ' + manifest.targetArchitecture);
+  }
+  if (manifest.targetArchitecture !== 'any' && manifest.targetArchitecture !== currentEnv.arch) {
+    platformCompatible = false;
+    errors.push('Update target architecture ' + manifest.targetArchitecture + ' does not match host ' + currentEnv.arch + '.');
+  }
+
   let schemaCompatible = true;
-  if (manifest.schemaVersion > currentEnv.schemaVersion + 2) {
+  if (!Number.isSafeInteger(manifest.schemaVersion) || manifest.schemaVersion < 1) {
     schemaCompatible = false;
-    errors.push(
-      `Incompatible schema version: Manifest requires schema version ${manifest.schemaVersion}, which is too far ahead of current schema version ${currentEnv.schemaVersion}.`,
-    );
+    errors.push('Update manifest schema version must be a positive integer.');
+  } else if (manifest.schemaVersion > currentEnv.schemaVersion + 2) {
+    schemaCompatible = false;
+    errors.push('Update manifest schema version is too far ahead of the current schema version.');
   } else if (manifest.schemaVersion > currentEnv.schemaVersion) {
-    warnings.push(
-      `Database schema migration will be required from v${currentEnv.schemaVersion} to v${manifest.schemaVersion}.`,
-    );
+    warnings.push('Database schema migration will be required.');
   }
-
-  const compatible = errors.length === 0;
 
   return {
-    compatible,
-    versionCompatible,
+    compatible: errors.length === 0,
+    versionCompatible: targetVsCurrent > 0 && currentVsMin >= 0,
     platformCompatible,
     schemaCompatible,
     errors,

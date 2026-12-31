@@ -78,66 +78,62 @@ cd Cloud107
 
 You should now be in the folder containing `README.md`, `Dockerfile`, and `docker-compose.yml`.
 
-### Step 2 — Create your local configuration file
+### Step 2 — Do not create `.env` manually
 
-Cloud107 uses environment variables for settings such as database credentials and authentication secrets. These settings are stored locally in a file named `.env`.
+Cloud107 has a first-run setup script for normal users. It generates unique database and planner secrets, creates a private `.env` file, validates Docker Compose configuration, starts the required services, checks API health, and opens the browser.
 
-The repository includes a template named `.env.example`. Copy it; do not put your private values into the template.
+You only need to create the Firebase project and enable Google sign-in in the next step. The setup script will ask for the Firebase Web API key and Project ID. It does not require Node.js or PostgreSQL to be installed on your computer.
 
-**Windows PowerShell**
+Advanced users can still configure `.env` manually using `.env.example`, but this is not the recommended installation path.
 
-```powershell
-Copy-Item .env.example .env
-notepad .env
-```
+### Step 3 — Configure Firebase sign-in
 
-**macOS / Linux**
+Cloud107 uses Firebase Authentication for browser identity. The API verifies Firebase-issued ID tokens on the server; it does not accept browser-generated local administrator tokens or simulated WebAuthn credentials.
 
-```bash
-cp .env.example .env
-```
-
-On macOS/Linux, open `.env` in your preferred text editor.
-
-### Step 3 — Enter the required settings
-
-For a simple local installation, set these values in `.env`. Replace the example placeholders with your own generated secrets.
+1. Open the [Firebase Console](https://console.firebase.google.com/) and create a Firebase project.
+2. In **Authentication → Sign-in method**, enable **Google**.
+3. In **Firestore Database**, create a database for the project.
+4. Register a Web application in **Project settings → General**.
+5. Copy the Web API key, Project ID, and Auth domain into `.env`.
 
 ```env
-SQL_ADMIN_USER=postgres
-SQL_ADMIN_PASSWORD=REPLACE_WITH_A_STRONG_DATABASE_PASSWORD
-SQL_DB_NAME=cloud107
-SQL_USER=postgres
-SQL_PASSWORD=REPLACE_WITH_THE_SAME_DATABASE_PASSWORD
-C107_AUTH_SECRET=REPLACE_WITH_A_DIFFERENT_RANDOM_SECRET
+FIREBASE_API_KEY=YOUR_FIREBASE_WEB_API_KEY
+FIREBASE_PROJECT_ID=YOUR_FIREBASE_PROJECT_ID
+FIREBASE_AUTH_DOMAIN=YOUR_PROJECT_ID.firebaseapp.com
 ```
 
-What each setting means:
+The Firebase Web API key and project ID identify the Firebase project; they are not server credentials. Do not download or distribute a Firebase service-account private key for this browser sign-in flow. The server verifies Firebase ID tokens against Google's published signing certificates.
 
-| Setting | Explanation |
-|---|---|
-| `SQL_ADMIN_USER` | PostgreSQL account used by the database migration service |
-| `SQL_ADMIN_PASSWORD` | Password for that PostgreSQL account |
-| `SQL_DB_NAME` | Database name used by Cloud107 |
-| `SQL_USER` | PostgreSQL account used by the running application |
-| `SQL_PASSWORD` | Password for the application database account |
-| `C107_AUTH_SECRET` | Private secret used by Cloud107's authentication-related configuration |
+### Step 4 — Run the first-time setup wizard
 
-For this simple local setup, both services use the `postgres` account. Therefore, set `SQL_PASSWORD` to exactly the same value as `SQL_ADMIN_PASSWORD`.
+**Windows PowerShell** (run from the Cloud107 repository folder):
 
-Generate random values rather than reusing a personal password. If Node.js is installed, run this command twice:
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\hypercloud-up.ps1
+```
+
+**macOS / Linux**:
 
 ```bash
-node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+bash scripts/hypercloud-up.sh
 ```
 
-Use the first result for the database password and the second result for `C107_AUTH_SECRET`. If Node.js is not installed, use a trusted password manager to generate two separate random values.
+The wizard will:
 
-Do not add spaces around the equals sign. Do not share your `.env` file or commit it to Git. Keep real passwords and API keys out of screenshots, public issues, and source control.
+1. Ask for the Firebase Web API key and Project ID if they were not provided by `firebase-applet-config.json`.
+2. Generate separate PostgreSQL administrator, migration-role, application-role, and planner secrets using the operating system cryptographic random generator.
+3. Create `.env` with restrictive file permissions and never print the generated secrets. The PostgreSQL administrator password is not passed to the API or migration container.
+4. Validate the Compose configuration and bootstrap least-privilege database roles.
+5. Build and start PostgreSQL, database migrations, the isolated Core107 planner, and Cloud107.
+6. Wait for the API health endpoint and open `http://localhost:3000` when ready.
 
-### Step 4 — Optional integrations
+If `.env` already exists, the wizard preserves the PostgreSQL administrator password and existing Firebase settings. It adds missing role credentials, rotates missing or weak application/migration/planner secrets, and rewrites the file with restrictive permissions. Back up `.env` before running setup if you maintain custom values.
 
-The configuration template also lists settings for optional integrations such as Gemini, other AI providers, and Firebase.
+`C107_AUTH_SECRET` is obsolete and must not be configured. The old unsigned local-token authentication path has been retired. Never share or commit `.env`.
+
+### Step 5 — Optional integrations
+
+The configuration template also lists settings for optional integrations such as Gemini and other AI providers. Firebase is required for browser sign-in; AI provider keys are optional.
 
 You do not need to configure every variable for the basic Docker installation.
 
@@ -146,7 +142,7 @@ You do not need to configure every variable for the basic Docker installation.
 | Gemini | `GEMINI_API_KEY` | When using the Gemini integration |
 | Alternative AI provider | `AI_FALLBACK_API_KEY`, `AI_FALLBACK_BASE_URL`, `AI_FALLBACK_MODEL` | When you have configured a compatible fallback provider |
 | GLM | `GLM_API_KEY`, `GLM_BASE_URL`, `GLM_MODEL` | When using the GLM integration |
-| Firebase | `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, and related values | When the Firebase-backed functionality you use requires it |
+| Firebase Authentication | `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_AUTH_DOMAIN` | Required for browser sign-in |
 
 Only add credentials for integrations you have configured. The full list of variable names is in [`.env.example`](.env.example). A variable appearing in the template does not mean it is required for every installation.
 
@@ -154,19 +150,21 @@ Only add credentials for integrations you have configured. The full list of vari
 
 Make sure Docker Desktop is running and that your terminal is inside the Cloud107 project folder (the folder containing `docker-compose.yml`).
 
-Run:
+After the first-run wizard has created `.env`, you can start Cloud107 again at any time with:
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 ```
 
-This command:
+For the initial installation, use the wizard in Step 4; it performs the build and first start automatically.
 
-1. Builds the Cloud107 application image.
-2. Starts the PostgreSQL database.
-3. Waits for PostgreSQL to become healthy.
-4. Runs the database migration service.
-5. Starts Cloud107 after the migration service completes successfully.
+The Compose startup sequence:
+
+1. Starts the PostgreSQL database.
+2. Waits for PostgreSQL to become healthy.
+3. Runs the database migration service.
+4. Starts the Core107 planner on an isolated internal network.
+5. Starts Cloud107 after migrations and planner health checks succeed.
 
 The first start can take several minutes because Docker may need to download images and install dependencies. Later starts are usually faster.
 
@@ -267,7 +265,7 @@ Start with the symptom below. You do not need to understand Docker internals to 
 | `docker` is not recognised | Install Docker Desktop or Docker Engine, then reopen the terminal. |
 | Docker says the engine is unavailable | Start Docker Desktop and wait until its engine is ready. |
 | `docker compose version` fails | Install or update the Docker Compose plugin. |
-| Compose says a required variable is missing | Open `.env` and check that all six required settings from Step 3 are present. Save the file and retry. |
+| Compose says a required variable is missing | Open `.env` and check the PostgreSQL, Firebase, and planner settings from Steps 3–4. Save the file and retry. |
 | Port `3000` is already in use | Stop the other application using that port. Do not change ports unless you also update the Compose port mapping. |
 | PostgreSQL does not become healthy | Inspect `docker compose logs postgres` and verify the database credentials in `.env`. |
 | Migration service exits with an error | Inspect `docker compose logs cloud107-migrate`, then check the PostgreSQL logs. Do not delete the database volume as a first troubleshooting step. |
@@ -335,21 +333,23 @@ npm ci
 
 `npm ci` installs the dependency versions recorded in the npm lockfile. It is intended for reproducible installs and does not update the lockfile.
 
-### Step 2 — Configure PostgreSQL
+### Step 2 — Configure Firebase and PostgreSQL
 
-Create a PostgreSQL database and a database user, or use an existing local PostgreSQL account that has permission to access the Cloud107 database.
-
-Create a local `.env` file by copying `.env.example`, then set:
+Create a Firebase project, enable Google sign-in, create a Firestore database, and copy the Web API key and Project ID as described in the Docker setup. Create a local `.env` file from `.env.example`, then configure:
 
 ```env
 NODE_ENV=development
+FIREBASE_API_KEY=YOUR_FIREBASE_WEB_API_KEY
+FIREBASE_PROJECT_ID=YOUR_FIREBASE_PROJECT_ID
+FIREBASE_AUTH_DOMAIN=YOUR_PROJECT_ID.firebaseapp.com
 SQL_HOST=localhost
 SQL_USER=YOUR_DATABASE_USER
 SQL_PASSWORD=YOUR_DATABASE_PASSWORD
 SQL_DB_NAME=cloud107
 SQL_ADMIN_USER=YOUR_MIGRATION_USER
 SQL_ADMIN_PASSWORD=YOUR_MIGRATION_PASSWORD
-C107_AUTH_SECRET=YOUR_RANDOM_SECRET
+C107_PLANNER_SHARED_SECRET=YOUR_RANDOM_32_BYTE_OR_LONGER_SECRET
+C107_PLANNER_ENDPOINT=http://127.0.0.1:5107
 ```
 
 The migration account must be able to apply the repository's database migrations. For a local development database, the same PostgreSQL account can be used for the application and migration settings if it has the required permissions.
@@ -363,6 +363,26 @@ npm run db:migrate
 ```
 
 This applies the database migrations included in the repository to the configured PostgreSQL database.
+
+### Step 3 — Start the Core107 planner
+
+Open a second terminal in the repository folder and set the same planner secret used by the Node.js API.
+
+**PowerShell**
+
+```powershell
+$env:C107_PLANNER_SHARED_SECRET = "YOUR_RANDOM_32_BYTE_OR_LONGER_SECRET"
+dotnet run --project Core107/Core107.csproj
+```
+
+**macOS / Linux**
+
+```bash
+export C107_PLANNER_SHARED_SECRET="YOUR_RANDOM_32_BYTE_OR_LONGER_SECRET"
+dotnet run --project Core107/Core107.csproj
+```
+
+The planner binds to loopback by default. Do not expose port `5107` directly to the public internet.
 
 ### Step 4 — Start development mode
 
@@ -378,6 +398,8 @@ The development server uses port `3000` unless the `PORT` environment variable s
 npm run lint
 npm run test
 npm run build
+dotnet test Core107/Core107.Tests.csproj
+dotnet build src/Cloud107.CLI/Cloud107.CLI.csproj --configuration Release
 ```
 
 These commands run the configured lint, test, and production build tasks. A successful build does not replace runtime verification.
@@ -417,9 +439,10 @@ These commands run the configured lint, test, and production build tasks. A succ
 | API | TypeScript | Node.js 22 · Express 4 | HTTP / JSON |
 | Validation | TypeScript | Zod | API validation |
 | Database | SQL | PostgreSQL 15 · Drizzle | SQL |
-| Core | C# | .NET | Core/application boundary |
+| Core / planner | C# | .NET 8 | Authenticated internal planning service |
+| Update engine | C# | .NET 8 · NSec.Cryptography | Ed25519 manifest verification |
 | CLI | TypeScript | Node.js | Terminal / API |
-| Updates | TypeScript · shell | Node.js · Git | SHA-256 · Ed25519 |
+| Updates | C# · TypeScript | .NET 8 · Node.js | SHA-256 · Ed25519 (NSec.Cryptography) |
 | Containers | — | Docker Engine / Compose | OCI containers |
 | Orchestration | — | Kubernetes | Container orchestration; current or planned by subsystem |
 
@@ -475,3 +498,17 @@ Contributions, bug reports, documentation improvements, and reproducible issue r
 5. Include clear reproduction steps when reporting a bug.
 
 For security-sensitive issues, follow [SECURITY.md](SECURITY.md) rather than publishing sensitive details in a public issue.
+
+
+## Optional AI provider configuration
+
+AI provider calls remain disabled until a provider API key and positive pricing rates are configured. Add the relevant values to .env:
+
+| Provider | Required values |
+|---|---|
+| GLM | GLM_API_KEY, GLM_INPUT_USD_PER_MILLION, GLM_OUTPUT_USD_PER_MILLION |
+| OpenAI-compatible fallback | AI_FALLBACK_API_KEY, AI_FALLBACK_INPUT_USD_PER_MILLION, AI_FALLBACK_OUTPUT_USD_PER_MILLION |
+
+Enter the provider's current published USD-per-million-token rates. Do not enter zero to represent an unknown or unconfigured price; an unpriced provider is not enabled. The default guardrails are USD 0.25 per user per UTC day and USD 0.05 per provider attempt. Override them with AI_DAILY_BUDGET_USD and AI_REQUEST_BUDGET_USD only after reviewing current provider pricing.
+
+The current budget ledger and API rate limiter are process-local protections for a single application instance. They are not a distributed billing system or a substitute for provider-side quotas. Do not horizontally scale the API until the ledger is moved to a transactional shared store and rate limiting is enforced at a shared gateway or datastore.

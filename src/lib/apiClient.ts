@@ -1,4 +1,4 @@
-import { auth } from './auth';
+import { ensureFirebaseServices } from './firebase';
 import { Workspace, Application, ApplicationSession } from '../types';
 
 const API_BASE_URL = '/api/v1';
@@ -58,9 +58,7 @@ async function fetchWithAuth<T>(endpoint: string, options: FetchOptions = {}): P
       }
 
       attempt++;
-      if (attempt <= retries) {
-        await sleep(Math.pow(2, attempt) * 500); // Exponential backoff
-      }
+      if (attempt <= retries) await sleep(Math.pow(2, attempt) * 500);
     }
   }
   throw new Error('Unreachable');
@@ -72,14 +70,16 @@ async function performFetch<T>(
   timeoutMs: number,
   forceRefresh: boolean,
 ): Promise<T> {
+  const { auth } = await ensureFirebaseServices();
   const user = auth.currentUser;
-  const token = user ? await auth.getIdToken(forceRefresh) : 'dev-token';
+  if (!user) {
+    throw new ApiClientError('Sign in is required to access this resource.', 'AUTHENTICATION_FAILED');
+  }
+  const token = await user.getIdToken(forceRefresh);
 
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...options.headers,
-  };
+  const headers = new Headers(options.headers);
+  headers.set('Content-Type', 'application/json');
+  headers.set('Authorization', `Bearer ${token}`);
 
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
@@ -94,7 +94,7 @@ async function performFetch<T>(
     const contentType = response.headers.get('content-type');
     if (contentType && contentType.includes('text/html')) {
       throw new ApiClientError(
-        'Received HTML instead of JSON. The dev server may have been in a bad state. Please refresh the page.',
+        'Received HTML instead of JSON. The dev server may be in an invalid state. Please refresh the page.',
         502,
       );
     }
@@ -111,9 +111,7 @@ async function performFetch<T>(
 
     return data.data as T;
   } catch (error) {
-    if (error instanceof ApiClientError) {
-      throw error;
-    }
+    if (error instanceof ApiClientError) throw error;
     if (error instanceof Error && error.name === 'AbortError') {
       throw new ApiClientError('Request timed out', 'TIMEOUT');
     }
@@ -127,71 +125,38 @@ async function performFetch<T>(
 }
 
 export const applicationApi = {
-  listApplications: async (): Promise<Application[]> => {
-    return fetchWithAuth<Application[]>('/applications');
-  },
-
-  getApplication: async (id: string): Promise<Application> => {
-    return fetchWithAuth<Application>(`/applications/${id}`);
-  },
-
-  launchApplication: async (
-    applicationId: string,
-    workspaceId: string,
-  ): Promise<ApplicationSession> => {
-    return fetchWithAuth<ApplicationSession>(`/applications/${applicationId}/launch`, {
+  listApplications: async (): Promise<Application[]> => fetchWithAuth<Application[]>('/applications'),
+  getApplication: async (id: string): Promise<Application> =>
+    fetchWithAuth<Application>(`/applications/${encodeURIComponent(id)}`),
+  launchApplication: async (applicationId: string, workspaceId: string): Promise<ApplicationSession> =>
+    fetchWithAuth<ApplicationSession>(`/applications/${encodeURIComponent(applicationId)}/launch`, {
       method: 'POST',
       body: JSON.stringify({ workspaceId }),
-    });
-  },
-
-  stopApplication: async (sessionId: string): Promise<ApplicationSession> => {
-    return fetchWithAuth<ApplicationSession>(`/applications/sessions/${sessionId}/stop`, {
+    }),
+  stopApplication: async (sessionId: string): Promise<ApplicationSession> =>
+    fetchWithAuth<ApplicationSession>(`/applications/sessions/${encodeURIComponent(sessionId)}/stop`, {
       method: 'POST',
-    });
-  },
+    }),
 };
 
 export const workspaceApi = {
-  listWorkspaces: async (): Promise<Workspace[]> => {
-    return fetchWithAuth<Workspace[]>('/workspaces');
-  },
-
-  getWorkspace: async (id: string): Promise<Workspace> => {
-    return fetchWithAuth<Workspace>(`/workspaces/${id}`);
-  },
-
-  createWorkspace: async (name: string): Promise<Workspace> => {
-    return fetchWithAuth<Workspace>('/workspaces', {
-      method: 'POST',
-      body: JSON.stringify({ name }),
-    });
-  },
-
-  startWorkspace: async (id: string): Promise<Workspace> => {
-    return fetchWithAuth<Workspace>(`/workspaces/${id}/start`, { method: 'POST' });
-  },
-
-  stopWorkspace: async (id: string): Promise<Workspace> => {
-    return fetchWithAuth<Workspace>(`/workspaces/${id}/stop`, { method: 'POST' });
-  },
-
-  restartWorkspace: async (id: string): Promise<Workspace> => {
-    return fetchWithAuth<Workspace>(`/workspaces/${id}/restart`, { method: 'POST' });
-  },
-
-  suspendWorkspace: async (id: string): Promise<Workspace> => {
-    return fetchWithAuth<Workspace>(`/workspaces/${id}/suspend`, { method: 'POST' });
-  },
-
-  connectWorkspace: async (id: string): Promise<Workspace> => {
-    return fetchWithAuth<Workspace>(`/workspaces/${id}/connect`, { method: 'POST' });
-  },
-
-  disconnectWorkspace: async (id: string): Promise<Workspace> => {
-    return fetchWithAuth<Workspace>(`/workspaces/${id}/disconnect`, { method: 'POST' });
-  },
-  deleteWorkspace: async (id: string): Promise<void> => {
-    return fetchWithAuth<void>(`/workspaces/${id}`, { method: 'DELETE' });
-  },
+  listWorkspaces: async (): Promise<Workspace[]> => fetchWithAuth<Workspace[]>('/workspaces'),
+  getWorkspace: async (id: string): Promise<Workspace> =>
+    fetchWithAuth<Workspace>(`/workspaces/${encodeURIComponent(id)}`),
+  createWorkspace: async (name: string): Promise<Workspace> =>
+    fetchWithAuth<Workspace>('/workspaces', { method: 'POST', body: JSON.stringify({ name }) }),
+  startWorkspace: async (id: string): Promise<Workspace> =>
+    fetchWithAuth<Workspace>(`/workspaces/${encodeURIComponent(id)}/start`, { method: 'POST' }),
+  stopWorkspace: async (id: string): Promise<Workspace> =>
+    fetchWithAuth<Workspace>(`/workspaces/${encodeURIComponent(id)}/stop`, { method: 'POST' }),
+  restartWorkspace: async (id: string): Promise<Workspace> =>
+    fetchWithAuth<Workspace>(`/workspaces/${encodeURIComponent(id)}/restart`, { method: 'POST' }),
+  suspendWorkspace: async (id: string): Promise<Workspace> =>
+    fetchWithAuth<Workspace>(`/workspaces/${encodeURIComponent(id)}/suspend`, { method: 'POST' }),
+  connectWorkspace: async (id: string): Promise<Workspace> =>
+    fetchWithAuth<Workspace>(`/workspaces/${encodeURIComponent(id)}/connect`, { method: 'POST' }),
+  disconnectWorkspace: async (id: string): Promise<Workspace> =>
+    fetchWithAuth<Workspace>(`/workspaces/${encodeURIComponent(id)}/disconnect`, { method: 'POST' }),
+  deleteWorkspace: async (id: string): Promise<void> =>
+    fetchWithAuth<void>(`/workspaces/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };

@@ -68,6 +68,7 @@ export const applicationsRelations = relations(applications, ({ many }) => ({
 
 export const workloads = pgTable('workloads', {
   id: text('id').primaryKey(),
+  userId: integer('user_id').references(() => users.id),
   s1: jsonb('s1').$type<WorkloadRepresentation>().notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),

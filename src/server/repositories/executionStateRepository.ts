@@ -1,6 +1,6 @@
 import { db, isDbConfigured } from '../../db';
-import { executionPlans, processExecutions } from '../../db/schema';
-import { eq } from 'drizzle-orm';
+import { executionPlans, processExecutions, workloads } from '../../db/schema';
+import { and, eq } from 'drizzle-orm';
 import type { ExecutionPlan } from '../../core/execution-plan';
 
 export interface StoredProcessExecution {
@@ -13,14 +13,28 @@ export interface StoredProcessExecution {
 }
 
 const memoryPlans = new Map<string, ExecutionPlan>();
+const memoryPlanOwners = new Map<string, number>();
 const memoryExecutions = new Map<string, StoredProcessExecution[]>();
 
 export class ExecutionStateRepository {
-  async createPlan(plan: ExecutionPlan): Promise<ExecutionPlan> {
+  async createPlan(plan: ExecutionPlan, userId: number): Promise<ExecutionPlan> {
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
+      throw new Error('A valid execution owner is required');
+    }
     if (!isDbConfigured) {
       memoryPlans.set(plan.planId, plan);
+      memoryPlanOwners.set(plan.planId, userId);
       return plan;
     }
+    const ownedWorkload = await db
+      .select({ id: workloads.id })
+      .from(workloads)
+      .where(and(eq(workloads.id, plan.workloadId), eq(workloads.userId, userId)))
+      .limit(1);
+    if (ownedWorkload.length === 0) {
+      throw new Error('Workload not found or unauthorized');
+    }
+
     const record = await db
       .insert(executionPlans)
       .values({
@@ -34,15 +48,12 @@ export class ExecutionStateRepository {
   }
 
   async findPlanById(id: string): Promise<ExecutionPlan | null> {
-    if (!isDbConfigured) {
-      return memoryPlans.get(id) ?? null;
-    }
+    if (!isDbConfigured) return memoryPlans.get(id) ?? null;
     const records = await db
       .select({ s2: executionPlans.s2 })
       .from(executionPlans)
       .where(eq(executionPlans.id, id))
       .limit(1);
-
     return records.length > 0 ? (records[0].s2 as ExecutionPlan) : null;
   }
 
@@ -51,11 +62,19 @@ export class ExecutionStateRepository {
     result: StoredProcessExecution,
   ): Promise<StoredProcessExecution> {
     if (!isDbConfigured) {
+      if (!memoryPlans.has(planId)) throw new Error('Execution plan not found');
       const list = memoryExecutions.get(planId) ?? [];
       list.push(result);
       memoryExecutions.set(planId, list);
       return result;
     }
+    const existingPlan = await db
+      .select({ id: executionPlans.id })
+      .from(executionPlans)
+      .where(eq(executionPlans.id, planId))
+      .limit(1);
+    if (existingPlan.length === 0) throw new Error('Execution plan not found');
+
     const record = await db
       .insert(processExecutions)
       .values({
@@ -70,20 +89,24 @@ export class ExecutionStateRepository {
     return record[0].s4 as StoredProcessExecution;
   }
 
-  async findByWorkloadId(workloadId: string): Promise<StoredProcessExecution[]> {
+  async findByWorkloadId(workloadId: string, userId: number): Promise<StoredProcessExecution[]> {
+    if (!Number.isSafeInteger(userId) || userId <= 0) return [];
     if (!isDbConfigured) {
       const results: StoredProcessExecution[] = [];
       for (const plan of memoryPlans.values()) {
-        if (plan.workloadId === workloadId) {
+        if (plan.workloadId === workloadId &&
+            memoryPlanOwners.get(plan.planId) === userId) {
           results.push(...(memoryExecutions.get(plan.planId) ?? []));
         }
       }
       return results;
     }
+
     const plans = await db
       .select({ id: executionPlans.id })
       .from(executionPlans)
-      .where(eq(executionPlans.workloadId, workloadId));
+      .innerJoin(workloads, eq(executionPlans.workloadId, workloads.id))
+      .where(and(eq(workloads.id, workloadId), eq(workloads.userId, userId)));
 
     if (plans.length === 0) return [];
 
@@ -93,10 +116,8 @@ export class ExecutionStateRepository {
         .select({ s4: processExecutions.s4 })
         .from(processExecutions)
         .where(eq(processExecutions.planId, plan.id));
-
       results.push(...executions.map((execution) => execution.s4 as StoredProcessExecution));
     }
-
     return results;
   }
 }

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { requireAuth } from '../../middleware/auth';
 import { healthRouter } from './health';
 import { usersRouter } from './users';
 import { workspacesRouter } from './workspaces';
@@ -15,7 +16,14 @@ import { workspaceAuthRouter } from './workspaceAuthConfig';
 
 const router = Router();
 
+// Only these bootstrap endpoints are intentionally public.
 router.use('/health', healthRouter);
+router.use('/workspace-auth', workspaceAuthRouter);
+
+// All application, execution, billing, update and user routes require a
+// verified Firebase ID token. Route-level checks may add authorization rules.
+router.use(requireAuth);
+
 router.use('/users', usersRouter);
 router.use('/workspaces', workspacesRouter);
 router.use('/applications', applicationsRouter);
@@ -28,6 +36,5 @@ router.use('/107/ecosystem', ecosystemRouter);
 router.use('/ai', aiRouter);
 router.use('/billing', billingRouter);
 router.use('/updates', updatesRouter);
-router.use('/workspace-auth', workspaceAuthRouter);
 
 export default router;

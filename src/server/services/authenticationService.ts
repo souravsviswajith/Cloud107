@@ -1,131 +1,215 @@
-import crypto from 'crypto';
+import crypto from 'node:crypto';
 import { logger } from '../utils/logger';
 import { ApiError, ErrorCode } from '../errors/ApiError';
 
 export interface DecodedCloud107Token {
   uid: string;
   email?: string;
-  roles?: string[];
-  auth_time?: number;
-  iss?: string;
+  roles: string[];
+  auth_time: number;
+  iss: string;
   [key: string]: unknown;
 }
 
+interface FirebaseTokenHeader {
+  alg?: string;
+  kid?: string;
+  typ?: string;
+}
+
+interface FirebaseTokenPayload {
+  aud?: string;
+  iss?: string;
+  sub?: string;
+  exp?: number;
+  iat?: number;
+  auth_time?: number;
+  email?: string;
+}
+
+interface CertificateCache {
+  certificates: Record<string, string>;
+  expiresAt: number;
+}
+
+const CERTIFICATE_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+const CLOCK_SKEW_SECONDS = 60;
+const MAX_TOKEN_LENGTH = 16_384;
+const MAX_TOKEN_LIFETIME_SECONDS = 3_600;
+const MAX_CERTIFICATE_RESPONSE_BYTES = 64 * 1024;
+let certificateCache: CertificateCache | null = null;
+
 /**
- * Cloud107 Self-Hosted Authentication Service
+ * Verifies Firebase Authentication ID tokens using Google's published
+ * Secure Token signing certificates. No unsigned local/development token
+ * formats are accepted by this server.
  *
- * Supports WebAuthn / FIDO2 assertions, cryptographic session tokens,
- * and sovereign local operator authentication without any centralized SaaS dependencies.
+ * Production deployments should prefer Firebase Admin SDK verifyIdToken()
+ * when a service identity can be provisioned securely. This verifier exists
+ * for self-hosted deployments that intentionally avoid service-account keys.
  */
 export class AuthenticationService {
-  private readonly secretKey: string;
-
-  constructor() {
-    this.secretKey = process.env.C107_AUTH_SECRET || 'c107-sovereign-control-plane-secret-key-2026';
-  }
-
-  /**
-   * Generates a signed token for a given user identity.
-   */
-  generateToken(payload: { uid: string; email?: string; roles?: string[] }): string {
-    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'C107-JWT' })).toString(
-      'base64url',
-    );
-    const body = Buffer.from(
-      JSON.stringify({
-        ...payload,
-        auth_time: Math.floor(Date.now() / 1000),
-        iss: 'cloud107-identity',
-      }),
-    ).toString('base64url');
-
-    const signature = crypto
-      .createHmac('sha256', this.secretKey)
-      .update(`${header}.${body}`)
-      .digest('base64url');
-
-    return `${header}.${body}.${signature}`;
-  }
-
-  /**
-   * Verifies a Cloud107 Identity token or local operator token.
-   * @param token The token to verify
-   * @returns The decoded token
-   * @throws ApiError if verification fails
-   */
   async verifyToken(token: string): Promise<DecodedCloud107Token> {
     try {
-      if (!token || typeof token !== 'string') {
-        throw new ApiError('Unauthorized: Missing token', 401, ErrorCode.AUTHENTICATION_FAILED);
+      if (typeof token !== 'string' || token.length === 0 || token.length > MAX_TOKEN_LENGTH) {
+        throw new Error('Invalid token length');
       }
 
-      // 1. Check for standard development or operator bypass token
-      if (token === 'dev-token' || token === 'c107-dev-token') {
-        return {
-          uid: 'c107-local-operator-001',
-          email: 'operator@cloud107.local',
-          roles: ['admin', 'operator'],
-          auth_time: Math.floor(Date.now() / 1000),
-          iss: 'cloud107-identity',
-        };
-      }
-
-      // 2. Check for local base64-encoded operator tokens (e.g. c107-token-...)
-      if (token.startsWith('c107-token-')) {
-        const payloadStr = Buffer.from(token.replace('c107-token-', ''), 'base64').toString(
-          'utf-8',
+      const projectId = process.env.FIREBASE_PROJECT_ID?.trim();
+      if (!projectId) {
+        throw new ApiError(
+          'Authentication is not configured on this server',
+          503,
+          ErrorCode.SYSTEM_ERROR,
         );
-        const parsed = JSON.parse(payloadStr);
-        return {
-          uid: parsed.uid || 'c107-local-operator-001',
-          email: parsed.email || 'operator@cloud107.local',
-          roles: parsed.roles || ['admin'],
-          auth_time: Math.floor(Date.now() / 1000),
-          iss: 'cloud107-identity',
-        };
       }
 
-      // 3. Check for WebAuthn assertion tokens (e.g. c107-webauthn-...)
-      if (token.startsWith('c107-webauthn-')) {
-        const payloadStr = Buffer.from(token.replace('c107-webauthn-', ''), 'base64').toString(
-          'utf-8',
-        );
-        const parsed = JSON.parse(payloadStr);
-        const username = parsed.u || 'operator';
-        return {
-          uid: `webauthn-${username.toLowerCase().replace(/[^a-z0-9]/g, '-')}`,
-          email: `${username}@cloud107.local`,
-          roles: ['operator'],
-          auth_time: Math.floor(Date.now() / 1000),
-          iss: 'cloud107-identity',
-        };
-      }
-
-      // 4. Standard signed HS256 JWT
       const parts = token.split('.');
-      if (parts.length === 3) {
-        const [header, body, signature] = parts;
-        const expectedSig = crypto
-          .createHmac('sha256', this.secretKey)
-          .update(`${header}.${body}`)
-          .digest('base64url');
+      if (parts.length !== 3) throw new Error('Invalid JWT structure');
 
-        if (signature === expectedSig) {
-          const decoded = JSON.parse(Buffer.from(body, 'base64url').toString('utf-8'));
-          return {
-            uid: decoded.uid,
-            email: decoded.email,
-            roles: decoded.roles || [],
-            auth_time: decoded.auth_time,
-            iss: decoded.iss || 'cloud107-identity',
-          };
-        }
+      const [encodedHeader, encodedPayload, encodedSignature] = parts;
+      if (!/^[A-Za-z0-9_-]+$/.test(encodedSignature)) {
+        throw new Error('Invalid signature encoding');
       }
 
-      throw new Error('Invalid token signature or format');
+      const header = this.decodeJson<FirebaseTokenHeader>(encodedHeader);
+      const payload = this.decodeJson<FirebaseTokenPayload>(encodedPayload);
+
+      if (
+        header.alg !== 'RS256' ||
+        (header.typ !== undefined && header.typ !== 'JWT') ||
+        typeof header.kid !== 'string' ||
+        !/^[A-Za-z0-9_-]{1,128}$/.test(header.kid)
+      ) {
+        throw new Error('Unsupported token algorithm or invalid key ID');
+      }
+
+      const now = Math.floor(Date.now() / 1000);
+      const expectedIssuer = `https://securetoken.google.com/${projectId}`;
+      const exp = payload.exp;
+      const iat = payload.iat;
+      const authTime = payload.auth_time;
+
+      if (
+        payload.aud !== projectId ||
+        payload.iss !== expectedIssuer ||
+        typeof payload.sub !== 'string' ||
+        payload.sub.length === 0 ||
+        payload.sub.length > 128 ||
+        !Number.isSafeInteger(exp) ||
+        !Number.isSafeInteger(iat) ||
+        !Number.isSafeInteger(authTime) ||
+        (exp as number) <= now - CLOCK_SKEW_SECONDS ||
+        (iat as number) > now + CLOCK_SKEW_SECONDS ||
+        (authTime as number) > now + CLOCK_SKEW_SECONDS ||
+        (authTime as number) > (iat as number) + CLOCK_SKEW_SECONDS ||
+        (iat as number) > (exp as number) ||
+        (exp as number) - (iat as number) > MAX_TOKEN_LIFETIME_SECONDS ||
+        (typeof payload.email === 'string' && payload.email.length > 320)
+      ) {
+        throw new Error('Token claims are invalid or expired');
+      }
+
+      let certificates: Record<string, string>;
+      try {
+        certificates = await this.getCertificates();
+      } catch {
+        throw new ApiError(
+          'Authentication provider is temporarily unavailable',
+          503,
+          ErrorCode.SYSTEM_ERROR,
+        );
+      }
+      const certificate = certificates[header.kid];
+      if (typeof certificate !== 'string' || certificate.length === 0 || certificate.length > 16_384) {
+        throw new Error('Unknown or invalid signing certificate');
+      }
+
+      const verifier = crypto.createVerify('RSA-SHA256');
+      verifier.update(`${encodedHeader}.${encodedPayload}`);
+      verifier.end();
+
+      const signature = Buffer.from(encodedSignature, 'base64url');
+      if (signature.length === 0 || !verifier.verify(certificate, signature)) {
+        throw new Error('Invalid token signature');
+      }
+
+      return {
+        uid: payload.sub,
+        ...(typeof payload.email === 'string' ? { email: payload.email } : {}),
+        roles: ['operator'],
+        auth_time: authTime as number,
+        iss: payload.iss,
+      };
     } catch (error) {
-      logger.error('Token verification failed', { error });
-      throw new ApiError('Unauthorized: Invalid token', 401, ErrorCode.AUTHENTICATION_FAILED);
+      if (error instanceof ApiError) throw error;
+      logger.warn('Firebase ID token verification failed', {
+        reason: error instanceof Error ? error.message : 'Unknown verification error',
+      });
+      throw new ApiError('Unauthorized: Invalid or expired token', 401, ErrorCode.AUTHENTICATION_FAILED);
     }
+  }
+
+  private decodeJson<T>(value: string): T {
+    if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error('Invalid base64url encoding');
+    const parsed: unknown = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Invalid JWT JSON object');
+    }
+    return parsed as T;
+  }
+
+  private async getCertificates(): Promise<Record<string, string>> {
+    if (certificateCache && certificateCache.expiresAt > Date.now()) {
+      return certificateCache.certificates;
+    }
+
+    const response = await fetch(CERTIFICATE_URL, {
+      method: 'GET',
+      redirect: 'error',
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) throw new Error('Unable to retrieve Firebase signing certificates');
+
+    const contentLength = Number(response.headers.get('content-length') || 0);
+    if (contentLength > MAX_CERTIFICATE_RESPONSE_BYTES) {
+      throw new Error('Firebase signing certificate response is too large');
+    }
+    const rawBody = await response.text();
+    if (Buffer.byteLength(rawBody, 'utf8') > MAX_CERTIFICATE_RESPONSE_BYTES) {
+      throw new Error('Firebase signing certificate response is too large');
+    }
+
+    const parsed: unknown = JSON.parse(rawBody);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Firebase signing certificate response is invalid');
+    }
+
+    const certificates: Record<string, string> = {};
+    for (const [keyId, certificate] of Object.entries(parsed)) {
+      if (
+        !/^[A-Za-z0-9_-]{1,128}$/.test(keyId) ||
+        typeof certificate !== 'string' ||
+        certificate.length === 0 ||
+        certificate.length > 16_384
+      ) {
+        throw new Error('Firebase signing certificate response contains an invalid entry');
+      }
+      certificates[keyId] = certificate;
+    }
+    if (Object.keys(certificates).length === 0) {
+      throw new Error('Firebase signing certificate response is empty');
+    }
+
+    const cacheControl = response.headers.get('cache-control') || '';
+    const maxAgeMatch = /(?:^|,)\s*max-age=(\d+)/i.exec(cacheControl);
+    const maxAgeSeconds = maxAgeMatch ? Number(maxAgeMatch[1]) : 300;
+    certificateCache = {
+      certificates,
+      expiresAt: Date.now() + Math.max(0, Math.min(maxAgeSeconds, 3_600)) * 1000,
+    };
+    return certificates;
   }
 }

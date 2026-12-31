@@ -4,8 +4,8 @@ import { Capability } from '../types/capability';
 import { Workload } from '../types/workload';
 import * as os from 'os';
 import { spawn } from 'child_process';
-import { mkdir, copyFile, chmod, readFile, stat } from 'fs/promises';
-import { join, basename, resolve, relative } from 'path';
+import { mkdir, copyFile, chmod, readFile, stat, realpath } from 'fs/promises';
+import { join, basename, resolve, relative, isAbsolute, sep } from 'path';
 import * as fs from 'fs';
 
 const activeWorkloads = new Map<string, Workload>();
@@ -78,6 +78,9 @@ export class LocalUnixProvider implements NodeProvider {
   }
 
   async stageArtifact(node: CloudNode, workloadId: string, urn: string, sourceFilePath: string): Promise<string> {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(workloadId)) {
+      throw new Error('Invalid workload identifier');
+    }
     const workloadDir = join(WORKLOAD_BASE_DIR, workloadId);
     await mkdir(workloadDir, { recursive: true });
     const rawArtifactName = urn.split('/')[1]?.split('@')[0] || 'binary';
@@ -87,12 +90,25 @@ export class LocalUnixProvider implements NodeProvider {
     }
     const stagingPath = join(workloadDir, artifactName);
     const logPath = join(workloadDir, 'output.log');
-    const allowedSourceRoot = resolve(ARTIFACT_SOURCE_BASE_DIR);
-    const resolvedSourcePath = resolve(allowedSourceRoot, sourceFilePath);
-    const sourceRelativePath = relative(allowedSourceRoot, resolvedSourcePath);
-    if (sourceRelativePath.startsWith('..') || sourceRelativePath === '' || sourceRelativePath.startsWith('/')) {
+    const allowedSourceRoot = await realpath(ARTIFACT_SOURCE_BASE_DIR).catch(() => {
+      throw new Error('Artifact source directory is unavailable');
+    });
+    if (typeof sourceFilePath !== 'string' || !sourceFilePath || sourceFilePath.includes('\\')) {
       throw new Error('Invalid source file path');
     }
+    const candidatePath = resolve(allowedSourceRoot, sourceFilePath);
+    const resolvedSourcePath = await realpath(candidatePath);
+    const sourceRelativePath = relative(allowedSourceRoot, resolvedSourcePath);
+    if (
+      sourceRelativePath === '' ||
+      sourceRelativePath === '..' ||
+      sourceRelativePath.startsWith(`..${sep}`) ||
+      isAbsolute(sourceRelativePath)
+    ) {
+      throw new Error('Invalid source file path');
+    }
+    const sourceInfo = await stat(resolvedSourcePath);
+    if (!sourceInfo.isFile()) throw new Error('Artifact source must be a regular file');
     await copyFile(resolvedSourcePath, stagingPath);
     await chmod(stagingPath, 0o755);
     activeWorkloads.set(workloadId, {

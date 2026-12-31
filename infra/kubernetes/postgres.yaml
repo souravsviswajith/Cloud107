@@ -9,6 +9,7 @@ spec:
     - name: postgres
       port: 5432
       targetPort: 5432
+  type: ClusterIP
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -25,11 +26,33 @@ spec:
       labels:
         app: postgres
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: postgres
           image: postgres:15-alpine
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5432
+              name: postgres
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
           env:
             - name: POSTGRES_USER
               value: postgres
@@ -40,14 +63,18 @@ spec:
                   key: SQL_ADMIN_PASSWORD
             - name: POSTGRES_DB
               value: cloud107
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
           readinessProbe:
             exec:
-              command:
-                - sh
-                - -c
-                - pg_isready -U postgres -d cloud107
+              command: ["sh", "-c", "pg_isready -U postgres -d cloud107"]
             initialDelaySeconds: 5
             periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U postgres -d cloud107"]
+            initialDelaySeconds: 20
+            periodSeconds: 10
           volumeMounts:
             - name: postgres-data
               mountPath: /var/lib/postgresql/data
@@ -59,4 +86,4 @@ spec:
           - ReadWriteOnce
         resources:
           requests:
-            storage: 5Gi
+            storage: 10Gi

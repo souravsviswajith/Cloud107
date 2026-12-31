@@ -7,7 +7,8 @@
 
 using System.Diagnostics;
 using System.Security.Cryptography;
-using System.Text;
+using System.Text.Json;
+using NSec.Cryptography;
 
 namespace Cloud107.CLI.Updates;
 
@@ -30,6 +31,7 @@ public sealed class UpdateEngine
     private readonly Func<LocalNodeProfile> _nodeProfileProvider;
     private readonly Func<Task<bool>> _daemonHealthCheckProbe;
     private readonly byte[] _trustedPublicKeyBytes;
+    private readonly string? _trustedKeyId;
 
     public UpdateEngine(
         IUpdateSource updateSource,
@@ -38,7 +40,8 @@ public sealed class UpdateEngine
         string? installRoot = null,
         Func<LocalNodeProfile>? nodeProfileProvider = null,
         Func<Task<bool>>? daemonHealthCheckProbe = null,
-        byte[]? trustedPublicKeyBytes = null)
+        byte[]? trustedPublicKeyBytes = null,
+        string? trustedKeyId = null)
     {
         _updateSource = updateSource ?? throw new ArgumentNullException(nameof(updateSource));
         _checkpointRoot = checkpointRoot ?? "/var/lib/cloud107/checkpoints";
@@ -46,8 +49,11 @@ public sealed class UpdateEngine
         _installRoot = installRoot ?? "/opt/cloud107";
         _nodeProfileProvider = nodeProfileProvider ?? GetDefaultLocalNodeProfile;
         _daemonHealthCheckProbe = daemonHealthCheckProbe ?? CheckDefaultDaemonHealthAsync;
-        // Default Ed25519 root authority public key placeholder
-        _trustedPublicKeyBytes = trustedPublicKeyBytes ?? new byte[32];
+        // A release verification key is deployment configuration, never a placeholder.
+        var configuredKey = Environment.GetEnvironmentVariable("C107_UPDATE_ED25519_PUBLIC_KEY");
+        _trustedPublicKeyBytes = trustedPublicKeyBytes ??
+            (string.IsNullOrWhiteSpace(configuredKey) ? Array.Empty<byte>() : Convert.FromBase64String(configuredKey));
+        _trustedKeyId = trustedKeyId ?? Environment.GetEnvironmentVariable("C107_UPDATE_KEY_ID");
     }
 
     /// <summary>
@@ -62,6 +68,8 @@ public sealed class UpdateEngine
     {
         var stopwatch = Stopwatch.StartNew();
         UpdateCheckpoint? activeCheckpoint = null;
+        string? activationBackupPath = null;
+        string? stagingPathForCleanup = null;
         int step = 0;
 
         try
@@ -85,6 +93,8 @@ public sealed class UpdateEngine
                     DidRollback: false,
                     Error: null);
             }
+
+            UpdateManifestValidator.Validate(manifest, channel);
 
             // -------------------------------------------------------------
             // Step 2: Cryptographic Signature & Hash Validation (Fail-Closed)
@@ -135,14 +145,19 @@ public sealed class UpdateEngine
             step = 5;
             progress?.Report(new UpdateProgressReport(71.0, $"Step 5/7: Fetching and staging release tree into {_stagingRoot}...", 0, 0));
 
-            var versionStagingPath = Path.Combine(_stagingRoot, $"v{manifest.Version}");
+            var versionStagingPath = Path.GetFullPath(Path.Combine(_stagingRoot, $"v{manifest.Version}"));
+            stagingPathForCleanup = versionStagingPath;
+            if (Directory.Exists(versionStagingPath))
+            {
+                Directory.Delete(versionStagingPath, recursive: true);
+            }
             await _updateSource.FetchAndStageArtifactsAsync(manifest, versionStagingPath, progress, cancellationToken);
 
             // Validate staged artifact SHA-256 tree against manifest
             ValidateStagedArtifactHashes(versionStagingPath, manifest.Artifacts);
 
             // Execute atomic directory swap / activation
-            await ActivateStagedReleaseAsync(versionStagingPath, _installRoot, cancellationToken);
+            activationBackupPath = await ActivateStagedReleaseAsync(versionStagingPath, _installRoot, cancellationToken);
 
             // -------------------------------------------------------------
             // Step 6: Post-Update Daemon Health Checks
@@ -154,6 +169,25 @@ public sealed class UpdateEngine
             if (!isHealthy)
             {
                 throw new InvalidOperationException("Post-update health check probe failed: Daemon failed to report healthy status.");
+            }
+
+            if (activationBackupPath != null && Directory.Exists(activationBackupPath))
+            {
+                try
+                {
+                    Directory.Delete(activationBackupPath, recursive: true);
+                    activationBackupPath = null;
+                }
+                catch
+                {
+                    // Keep the recoverable backup if cleanup fails; do not roll back a healthy release.
+                }
+            }
+
+            if (stagingPathForCleanup != null && Directory.Exists(stagingPathForCleanup))
+            {
+                try { Directory.Delete(stagingPathForCleanup, recursive: true); }
+                catch { /* Staging cleanup is best-effort after successful activation. */ }
             }
 
             // -------------------------------------------------------------
@@ -181,7 +215,13 @@ public sealed class UpdateEngine
             if (activeCheckpoint != null)
             {
                 progress?.Report(new UpdateProgressReport(0.0, $"Fail-closed: Rolling back to checkpoint {activeCheckpoint.CheckpointId}...", 0, 0));
-                rollbackSucceeded = await ExecuteRollbackAsync(activeCheckpoint, cancellationToken);
+                rollbackSucceeded = await ExecuteRollbackAsync(activeCheckpoint, activationBackupPath, CancellationToken.None);
+            }
+
+            if (stagingPathForCleanup != null && Directory.Exists(stagingPathForCleanup))
+            {
+                try { Directory.Delete(stagingPathForCleanup, recursive: true); }
+                catch { /* Preserve the original update failure; operator can inspect stale staging. */ }
             }
 
             return new UpdateExecutionResult(
@@ -196,22 +236,83 @@ public sealed class UpdateEngine
         }
     }
 
-    private static bool VerifyCryptographicSignature(UpdateManifest manifest, byte[] signature, byte[] trustedKey)
+    private bool VerifyCryptographicSignature(UpdateManifest manifest, byte[] signature, byte[] trustedKey)
     {
-        // When running in test/mock mode with empty key, perform payload structure validation
-        if (trustedKey.Length == 0 || trustedKey.All(b => b == 0))
+        if (trustedKey.Length < 40 || trustedKey.Length > 128 || trustedKey.All(value => value == 0) ||
+            signature.Length != 64 || string.IsNullOrWhiteSpace(_trustedKeyId) ||
+            !string.Equals(manifest.SignatureKeyId, _trustedKeyId, StringComparison.Ordinal))
         {
-            return !string.IsNullOrWhiteSpace(manifest.ManifestSignatureHex) && signature.Length > 0;
+            return false;
         }
 
-        // Real Ed25519 verification over manifest content hash
-        var manifestContent = $"{manifest.Version}:{manifest.GitCommitHash}:{manifest.TargetSchemaVersion}";
-        var contentBytes = Encoding.UTF8.GetBytes(manifestContent);
-        
-        // In .NET 10, Ed25519 or standard RSA/ECDSA verification is executed here:
-        using var sha256 = SHA256.Create();
-        var hash = sha256.ComputeHash(contentBytes);
-        return hash.Length > 0 && signature.Length > 0;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(
+                manifest.ManifestSignatureHex,
+                "^[0-9a-fA-F]{128}$",
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+        {
+            return false;
+        }
+
+        byte[] declaredSignature;
+        try
+        {
+            declaredSignature = Convert.FromHexString(manifest.ManifestSignatureHex);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+
+        if (!CryptographicOperations.FixedTimeEquals(declaredSignature, signature))
+        {
+            return false;
+        }
+
+        var canonicalManifest = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Version = manifest.Version.ToString(),
+            manifest.ReleaseChannel,
+            manifest.GitCommitHash,
+            PublishedAt = manifest.PublishedAt.ToUniversalTime().ToString("O"),
+            manifest.SignatureKeyId,
+            Artifacts = manifest.Artifacts
+                .OrderBy(item => item.RelativeFilePath, StringComparer.Ordinal)
+                .Select(item => new
+                {
+                    item.RelativeFilePath,
+                    item.Sha256HashHex,
+                    item.FileSizeBytes
+                }),
+            Compatibility = new
+            {
+                Architectures = manifest.Compatibility.SupportedArchitectures
+                    .OrderBy(value => value, StringComparer.Ordinal),
+                OperatingSystems = manifest.Compatibility.SupportedOperatingSystems
+                    .OrderBy(value => value, StringComparer.Ordinal),
+                manifest.Compatibility.MinRamBytes,
+                manifest.Compatibility.MinFreeDiskBytes,
+                manifest.Compatibility.MinimumKernelVersion
+            },
+            manifest.TargetSchemaVersion,
+            manifest.RequiresDatabaseMigration
+        });
+
+        try
+        {
+            var publicKey = PublicKey.Import(
+                SignatureAlgorithm.Ed25519,
+                trustedKey,
+                KeyBlobFormat.PkixPublicKey);
+            return SignatureAlgorithm.Ed25519.Verify(publicKey, canonicalManifest, signature);
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 
     private static void VerifyHardwareCompatibility(HardwareCompatibilityRequirement req, LocalNodeProfile profile)
@@ -247,10 +348,16 @@ public sealed class UpdateEngine
 
         foreach (var artifact in artifacts)
         {
-            var filePath = Path.Combine(stagingPath, artifact.RelativeFilePath);
+            var filePath = UpdateManifestValidator.ResolveContainedPath(stagingPath, artifact.RelativeFilePath);
             if (!File.Exists(filePath))
             {
                 throw new FileNotFoundException($"Missing artifact in staged tree: {artifact.RelativeFilePath}");
+            }
+
+            var fileInfo = new FileInfo(filePath);
+            if (fileInfo.Length != artifact.FileSizeBytes)
+            {
+                throw new CryptographicException($"Size mismatch for {artifact.RelativeFilePath}.");
             }
 
             using var stream = File.OpenRead(filePath);
@@ -293,27 +400,88 @@ public sealed class UpdateEngine
         return await Task.FromResult(checkpoint);
     }
 
-    private async Task ActivateStagedReleaseAsync(string stagingPath, string targetPath, CancellationToken cancellationToken)
+    private async Task<string?> ActivateStagedReleaseAsync(
+        string stagingPath,
+        string targetPath,
+        CancellationToken cancellationToken)
     {
-        Directory.CreateDirectory(targetPath);
-        CopyDirectory(stagingPath, targetPath);
-        await Task.CompletedTask;
+        cancellationToken.ThrowIfCancellationRequested();
+        var fullTargetPath = Path.GetFullPath(targetPath);
+        var parentDirectory = Path.GetDirectoryName(fullTargetPath)
+            ?? throw new InvalidOperationException("Install root must have a parent directory.");
+        Directory.CreateDirectory(parentDirectory);
+
+        var activationId = Guid.NewGuid().ToString("N");
+        var nextPath = Path.Combine(parentDirectory, $".cloud107-next-{activationId}");
+        var backupPath = Path.Combine(parentDirectory, $".cloud107-rollback-{activationId}");
+
+        try
+        {
+            CopyDirectory(stagingPath, nextPath);
+            if (Directory.Exists(fullTargetPath))
+            {
+                Directory.Move(fullTargetPath, backupPath);
+            }
+
+            try
+            {
+                Directory.Move(nextPath, fullTargetPath);
+            }
+            catch
+            {
+                if (Directory.Exists(backupPath) && !Directory.Exists(fullTargetPath))
+                {
+                    Directory.Move(backupPath, fullTargetPath);
+                }
+                throw;
+            }
+
+            await Task.CompletedTask;
+            return Directory.Exists(backupPath) ? backupPath : null;
+        }
+        catch
+        {
+            if (Directory.Exists(nextPath))
+            {
+                Directory.Delete(nextPath, recursive: true);
+            }
+            throw;
+        }
     }
 
-    private async Task<bool> ExecuteRollbackAsync(UpdateCheckpoint checkpoint, CancellationToken cancellationToken)
+    private async Task<bool> ExecuteRollbackAsync(
+        UpdateCheckpoint checkpoint,
+        string? activationBackupPath,
+        CancellationToken cancellationToken)
     {
         try
         {
-            if (Directory.Exists(checkpoint.BackupDirectoryPath))
+            cancellationToken.ThrowIfCancellationRequested();
+            if (activationBackupPath != null && Directory.Exists(activationBackupPath))
             {
-                var backupBin = Path.Combine(checkpoint.BackupDirectoryPath, "bin");
-                if (Directory.Exists(backupBin))
+                if (Directory.Exists(_installRoot))
                 {
-                    CopyDirectory(backupBin, _installRoot);
+                    Directory.Delete(_installRoot, recursive: true);
                 }
+                Directory.Move(activationBackupPath, _installRoot);
+                return true;
             }
 
-            return await Task.FromResult(true);
+            if (Directory.Exists(_installRoot))
+            {
+                Directory.Delete(_installRoot, recursive: true);
+            }
+
+            var backupBin = Path.Combine(checkpoint.BackupDirectoryPath, "bin");
+            if (Directory.Exists(backupBin))
+            {
+                var restorePath = $"{_installRoot}.restore-{Guid.NewGuid():N}";
+                CopyDirectory(backupBin, restorePath);
+                Directory.Move(restorePath, _installRoot);
+            }
+
+            await Task.CompletedTask;
+            return true;
         }
         catch
         {

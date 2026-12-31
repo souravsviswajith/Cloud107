@@ -1,22 +1,10 @@
 <#
 .SYNOPSIS
-Installs NVIDIA GPU Drivers, CUDA, cuDNN, and AI tools.
+GPU driver and AI runtime provisioning is intentionally disabled until exact
+vendor URLs, SHA-256 digests, publisher checks, and supported driver versions
+are pinned for the target GPU and Windows image.
 #>
-
-Write-Host "Installing NVIDIA Display Drivers for Datacenter GPUs..."
-# This assumes an AWS G5/G4dn instance running NVIDIA Grid/Tesla drivers
-choco install -y nvidia-display-driver
-
-Write-Host "Installing CUDA Toolkit..."
-choco install -y cuda
-
-Write-Host "Installing cuDNN..."
-choco install -y cudnn
-
-Write-Host "Installing AI/ML Frameworks..."
-pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
-pip install tensorflow jupyterlab
-
-Write-Host "Installing Ollama for Local LLMs..."
-Invoke-WebRequest -Uri "https://ollama.com/download/OllamaSetup.exe" -OutFile "C:\Windows\Temp\OllamaSetup.exe"
-Start-Process -FilePath "C:\Windows\Temp\OllamaSetup.exe" -ArgumentList "/S" -Wait
+$ErrorActionPreference = "Stop"
+Write-Warning "GPU and AI tool provisioning skipped. No unverified driver, CUDA, cuDNN, Ollama, or Python installer will be executed."
+Write-Warning "Add vendor-published hashes and Authenticode publisher checks for the selected GPU image before enabling this stage."
+return

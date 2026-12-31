@@ -13,5 +13,6 @@
   <ItemGroup>
     <ProjectReference Include="Core107.csproj" />
     <Compile Include="ExecutionPlannerTests.cs" />
+    <Compile Include="ExecutionPlanSignerTests.cs" />
   </ItemGroup>
 </Project>

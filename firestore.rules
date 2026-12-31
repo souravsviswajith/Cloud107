@@ -105,8 +105,12 @@ service cloud.firestore {
 
       // Master Gate: user parent document must exist
       match /workspaces/{workspaceId} {
-        allow get: if isValidId(userId) && isValidId(workspaceId) && isOwner(userId);
-        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow get: if isValidId(userId) && isValidId(workspaceId) && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && resource.data.ownerId == request.auth.uid;
+        allow list: if isValidId(userId) && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && resource.data.ownerId == request.auth.uid;
 
         allow create: if isVerifiedUser()
           && isValidId(userId)
@@ -127,6 +131,7 @@ service cloud.firestore {
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
           && (
             // Action: Edit environment configuration & notes
             incoming().diff(existing()).affectedKeys().hasOnly(['name', 'region', 'cpuCores', 'memoryGb', 'notes', 'updatedAt']) ||
@@ -134,12 +139,18 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           );
 
-        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(workspaceId) && isOwner(userId);
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(workspaceId) && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && resource.data.ownerId == request.auth.uid;
       }
 
       match /activity/{activityId} {
-        allow get: if isValidId(userId) && isValidId(activityId) && isOwner(userId);
-        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow get: if isValidId(userId) && isValidId(activityId) && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && resource.data.ownerId == request.auth.uid;
+        allow list: if isValidId(userId) && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && resource.data.ownerId == request.auth.uid;
 
         allow create: if isVerifiedUser()
           && isValidId(userId)
@@ -150,7 +161,9 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/users/$(userId));
 
         allow update: if false;
-        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(activityId) && isOwner(userId);
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(activityId) && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && resource.data.ownerId == request.auth.uid;
       }
     }
   }

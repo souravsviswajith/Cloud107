@@ -1,0 +1,100 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: core107-planner
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: core107-planner
+  template:
+    metadata:
+      labels:
+        app: core107-planner
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: planner
+          image: cloud107-core107-planner:1.0.7
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 5107
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1654
+            runAsGroup: 1654
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          env:
+            - name: C107_PLANNER_BIND
+              value: http://0.0.0.0:5107
+            - name: C107_PLANNER_SHARED_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: cloud107-secrets
+                  key: C107_PLANNER_SHARED_SECRET
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: core107-planner
+spec:
+  selector:
+    app: core107-planner
+  ports:
+    - name: http
+      port: 5107
+      targetPort: http
+  type: ClusterIP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: core107-planner-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: core107-planner
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: cloud107
+      ports:
+        - protocol: TCP
+          port: 5107
+  egress: []

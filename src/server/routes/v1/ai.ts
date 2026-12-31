@@ -29,8 +29,15 @@ const budget = new BudgetLedger({
 });
 
 function readLimit(name: string, fallback: number): number {
-  const value = Number(process.env[name] ?? fallback);
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const value = Number(raw);
   return Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
+function readPositiveLimit(name: string, fallback: number): number {
+  const value = readLimit(name, fallback);
+  return value > 0 ? value : fallback;
 }
 
 aiRouter.get('/providers', requireAuth, (_req, res) => {
@@ -65,7 +72,7 @@ aiRouter.post('/chat', requireAuth, async (req, res) => {
   if (!providers.length) {
     res.status(503).json({
       error:
-        'No AI provider configured. Set GLM_API_KEY or configure an explicit fallback provider.',
+        'No AI provider is fully configured. Set a provider API key and positive input/output USD-per-million rates.',
     });
     return;
   }
@@ -74,20 +81,19 @@ aiRouter.post('/chat', requireAuth, async (req, res) => {
   const estimatedInputTokens = estimateTokens(input.messages);
   const maxOutputTokens = Math.min(
     input.maxTokens ?? 1024,
-    readLimit('AI_MAX_OUTPUT_TOKENS', 2048),
+    readPositiveLimit('AI_MAX_OUTPUT_TOKENS', 2048),
   );
   // Preflight against the most expensive configured route so failover cannot
   // silently bypass the request budget.
-  const estimatedCost = Math.max(
-    ...providers.map((provider) =>
-      estimateCost(
-        estimatedInputTokens,
-        maxOutputTokens,
-        provider.inputCostPerMillion,
-        provider.outputCostPerMillion,
-      ),
-    ),
-  );
+  let estimatedCost: number;
+  try {
+    estimatedCost = Math.max(...providers.map((provider) => estimateCost(
+      estimatedInputTokens, maxOutputTokens, provider.inputCostPerMillion, provider.outputCostPerMillion,
+    )));
+  } catch {
+    res.status(503).json({ error: 'AI provider pricing is not configured. Set positive input/output USD-per-million rates before enabling AI requests.' });
+    return;
+  }
 
   try {
     budget.assertCanSpend(req.user!.uid, estimatedCost);
@@ -100,7 +106,10 @@ aiRouter.post('/chat', requireAuth, async (req, res) => {
   }
 
   for (const provider of providers) {
+    let reservationId: string | null = null;
     try {
+      const providerEstimate = estimateCost(estimatedInputTokens, maxOutputTokens, provider.inputCostPerMillion, provider.outputCostPerMillion);
+      reservationId = budget.reserve(req.user!.uid, providerEstimate);
       const result = await completeWithProvider(provider, input);
       const actualCost = estimateCost(
         result.usage.inputTokens,
@@ -108,12 +117,7 @@ aiRouter.post('/chat', requireAuth, async (req, res) => {
         provider.inputCostPerMillion,
         provider.outputCostPerMillion,
       );
-      const usage = budget.record(
-        req.user!.uid,
-        actualCost,
-        result.usage.inputTokens,
-        result.usage.outputTokens,
-      );
+      const usage = budget.settle(reservationId, actualCost, result.usage.inputTokens, result.usage.outputTokens);
       logger.info('AI completion succeeded', {
         provider: result.provider,
         model: result.model,
@@ -130,6 +134,14 @@ aiRouter.post('/chat', requireAuth, async (req, res) => {
       });
       return;
     } catch (error) {
+      if (reservationId) {
+        try { budget.settle(reservationId, 0, 0, 0); }
+        catch { /* Preserve the original provider failure. */ }
+      }
+      if (error instanceof BudgetExceededError) {
+        res.status(429).json({ error: error.message });
+        return;
+      }
       const message = error instanceof Error ? error.message : 'unknown provider error';
       logger.warn('AI provider failed', {
         provider: provider.name,

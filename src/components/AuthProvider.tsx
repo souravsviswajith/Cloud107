@@ -1,6 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { auth, Cloud107User } from '../lib/auth';
 import {
   ensureUserProfile,
   signInWithGoogle,
@@ -24,7 +23,6 @@ export interface FirebaseAuthContextValue {
 const FirebaseAuthContext = createContext<FirebaseAuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [, setUser] = useState<Cloud107User | null>(null);
   const [loading, setLoading] = useState(true);
   const [firebaseReady, setFirebaseReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -36,28 +34,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [signInError, setSignInError] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged((currentUser) => {
-      if (currentUser) {
-        setUser(currentUser);
-        setLoading(false);
-      } else {
-        // Automatically establish self-hosted operator session
-        auth
-          .signInAsLocalOperator()
-          .then((op) => {
-            setUser(op);
-            setLoading(false);
-          })
-          .catch(() => {
-            setLoading(false);
-          });
-      }
-    });
-
-    return () => unsubscribe();
-  }, []);
-
-  useEffect(() => {
     const unsubscribe = subscribeFirebaseAuth((state) => {
       setFirebaseReady(state.ready);
       setFirebaseUser(state.user);
@@ -65,13 +41,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setProjectId(state.projectId);
       setFirestoreDatabaseId(state.firestoreDatabaseId);
       setFirebaseError(state.error);
+      setLoading(false);
       if (state.user) {
         void ensureUserProfile(state.user).catch((err) => {
           setSignInError(err instanceof Error ? err.message : 'Failed to sync operator profile.');
         });
       }
     });
-
     return () => unsubscribe();
   }, []);
 
@@ -79,8 +55,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSignInBusy(true);
     setSignInError(null);
     try {
-      const user = await signInWithGoogle();
-      return user;
+      return await signInWithGoogle();
     } catch (error) {
       setSignInError(error instanceof Error ? error.message : 'Google sign-in failed.');
       return null;
@@ -127,8 +102,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 export function useFirebaseAuth() {
   const ctx = useContext(FirebaseAuthContext);
-  if (!ctx) {
-    throw new Error('useFirebaseAuth must be used within an AuthProvider');
-  }
+  if (!ctx) throw new Error('useFirebaseAuth must be used within an AuthProvider');
   return ctx;
 }
