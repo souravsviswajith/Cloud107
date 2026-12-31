@@ -49,6 +49,7 @@ public sealed class GitRepositorySource : IUpdateSource
 
         if (manifest != null && manifest.Version > currentVersion)
         {
+            UpdateManifestValidator.Validate(manifest, targetChannel);
             return manifest;
         }
 
