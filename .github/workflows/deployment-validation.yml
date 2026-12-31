@@ -13,6 +13,8 @@ on:
       - "src/**"
       - "drizzle/**"
       - ".github/workflows/deployment-validation.yml"
+      - "server.ts"
+      - "vite.config.ts"
   pull_request:
     paths:
       - "Dockerfile"
