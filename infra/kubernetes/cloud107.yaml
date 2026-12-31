@@ -19,6 +19,21 @@ spec:
           ports:
             - name: http
               containerPort: 3000
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
           env:
             - name: NODE_ENV
               value: production
@@ -33,11 +48,23 @@ spec:
                   key: SQL_PASSWORD
             - name: SQL_DB_NAME
               value: cloud107
-            - name: C107_AUTH_SECRET
+            - name: FIREBASE_API_KEY
               valueFrom:
                 secretKeyRef:
                   name: cloud107-secrets
-                  key: C107_AUTH_SECRET
+                  key: FIREBASE_API_KEY
+            - name: FIREBASE_PROJECT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: cloud107-secrets
+                  key: FIREBASE_PROJECT_ID
+            - name: C107_PLANNER_SHARED_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: cloud107-secrets
+                  key: C107_PLANNER_SHARED_SECRET
+            - name: C107_PLANNER_ENDPOINT
+              value: http://core107-planner:5107
             - name: APP_URL
               value: http://cloud107:3000
           readinessProbe:
