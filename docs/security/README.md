@@ -281,3 +281,12 @@ The local provider does not currently demonstrate per-workload user identity, fi
 The Workspace Runtime policy engine currently enforces application allow/deny rules only. An empty allowlist denies all application launches; it no longer disables the allowlist. It rejects CPU, RAM, and idle-time policy keys because those controls are not backed by operating-system enforcement in this runtime. Unknown actions fail closed.
 
 The desktop agent and Workspace Runtime require configured credentials, WSS for non-loopback endpoints, and HMAC-authenticated inbound control messages. The corresponding server-side WebSocket endpoint and HMAC-signing implementation are not present in this repository snapshot. Do not enable remote agent control in production until that server counterpart exists and passes integration tests.
+
+
+## API and cost controls
+
+- API requests are rate-limited per client IP in each Node process; health checks are exempt. Deployments behind a proxy must configure trusted proxy handling deliberately before relying on client-IP limits.
+- CORS uses an explicit C107_ALLOWED_ORIGINS allowlist (falling back to APP_URL), and production responses receive a restrictive Content Security Policy.
+- Production error responses do not expose stack traces, SQL messages, filesystem paths, or internal exception details. Request IDs and validated correlation IDs are returned for diagnostics.
+- AI requests require positive provider input/output rates. Missing or zero rates disable the provider rather than treating requests as free.
+- AI budgets are reserved synchronously before each provider attempt to prevent concurrent preflight races within one process. Failed attempts retain their conservative estimate. The ledger is process-local and must be replaced with a transactional shared ledger before horizontal scaling.
