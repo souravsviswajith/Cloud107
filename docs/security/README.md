@@ -109,7 +109,7 @@ The API application currently applies:
 - JSON request parsing
 - centralized error handling
 
-Production responses use an explicit Content Security Policy. The Vite development server is restricted to loopback, HMR is disabled, and host validation uses exact hostnames. The API server also binds to loopback by default; remote access should be provided by an explicitly configured reverse proxy or tunnel, not by exposing the Vite development server.
+Production responses use an explicit Content Security Policy. The Vite development middleware is enabled only outside production and is served by an Express listener bound to loopback. HMR is disabled and Vite host validation uses exact hostnames. Production serves the prebuilt static bundle without starting Vite and binds the API to 0.0.0.0 for container-network reachability; production access must be restricted by the deployment network/reverse proxy, not by exposing a Vite development server.
 
 **Reference:** [Helmet](https://helmetjs.github.io/) · [Express](https://expressjs.com/en/guide/using-middleware.html) · [CORS — MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS)
 
