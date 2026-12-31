@@ -1,4 +1,4 @@
-import express from 'express';
+import express, { type Request } from 'express';
 import helmet from 'helmet';
 import compression from 'compression';
 import cors from 'cors';
@@ -27,8 +27,8 @@ const allowedOrigins = new Set(configuredOrigins);
 // Request context is initialized before logging, limits, and routing.
 app.use(requestContextMiddleware);
 
-morgan.token('id', (req) => req.context?.correlationId || req.id);
-morgan.token('path', (req) => req.path);
+morgan.token('id', (req) => (req as Request).context?.correlationId || (req as Request).id);
+morgan.token('path', (req) => (req as Request).path);
 app.use(
   morgan(':id :method :path :status :res[content-length] - :response-time ms', {
     skip: (req) => !(req.url || '').startsWith('/api'),
