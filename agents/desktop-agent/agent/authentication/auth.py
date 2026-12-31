@@ -1,4 +1,3 @@
-import aiohttp
 import logging
 from agent.config.settings import settings
 
@@ -9,11 +8,14 @@ class AuthenticationManager:
         self.jwt_token = ""
 
     async def authenticate(self) -> bool:
-        logger.info(f"Authenticating with backend {settings.BACKEND_URL}")
-        # In a real scenario, this would use a secure method to obtain a JWT token
-        # For now, using AGENT_TOKEN from settings
-        self.jwt_token = settings.AGENT_TOKEN
+        token = settings.AGENT_TOKEN.strip()
+        if not token:
+            raise RuntimeError("AGENT_TOKEN must be configured; unauthenticated agent connections are disabled")
+        self.jwt_token = token
+        logger.info("Agent credential loaded; token contents are not logged")
         return True
 
     def get_token(self) -> str:
+        if not self.jwt_token:
+            raise RuntimeError("Agent is not authenticated")
         return self.jwt_token
