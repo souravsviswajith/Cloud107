@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { getDbUser } from '../../middleware/auth';
 import { parseWorkload } from '../../../core/validation';
 import { planWorkload } from '../../../core/t2-client';
 import { Scheduler } from '../../../core/scheduler';
@@ -25,8 +26,9 @@ export function createSchedulingRouter(
 
   router.post('/schedule-and-plan', async (req, res, next) => {
     try {
+      const user = await getDbUser(req);
       const workload = req.body?.workloadId
-        ? await state?.workloads.findById(req.body.workloadId)
+        ? await state?.workloads.findById(req.body.workloadId, user.id)
         : parseWorkload(req.body?.workload);
 
       if (!workload) {
@@ -36,7 +38,7 @@ export function createSchedulingRouter(
       }
 
       if (state && !req.body?.workloadId) {
-        await state.workloads.create(workload);
+        await state.workloads.create(workload, user.id);
       }
 
       const result = scheduler.schedule(workload);
@@ -82,7 +84,7 @@ export function createSchedulingRouter(
       }
 
       if (state) {
-        await state.executions.createPlan(plan);
+        await state.executions.createPlan(plan, user.id);
       }
 
       return res.json({
