@@ -28,7 +28,7 @@ variable "packer_source_cidr" {
 }
 
 source "amazon-ebs" "windows_11_golden" {
-  ami_name      = "cloud-workspace-win11-golden-{{timestamp}}"
+  ami_name      = "cloud-workspace-windows-server-2022-base-{{timestamp}}"
   instance_type = var.instance_type
   region        = var.region
   communicator  = "winrm"
@@ -41,7 +41,7 @@ source "amazon-ebs" "windows_11_golden" {
   # Never use Packer's default 0.0.0.0/0 temporary security-group source.
   temporary_security_group_source_cidrs = [var.packer_source_cidr]
 
-  # Start from a clean Windows Server 2022 / Windows 11 base image
+  # Start from a clean Windows Server 2022 base image
   source_ami_filter {
     filters = {
       name                = "Windows_Server-2022-English-Full-Base-*"
@@ -65,7 +65,7 @@ source "amazon-ebs" "windows_11_golden" {
 }
 
 build {
-  name    = "cloud-workspace-golden"
+  name    = "cloud-workspace-windows-server-2022-base"
   sources = ["source.amazon-ebs.windows_11_golden"]
 
   # 1. Install Package Manager (Chocolatey / Winget)
