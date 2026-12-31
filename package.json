@@ -74,6 +74,10 @@
     "@esbuild-kit/core-utils": {
       "esbuild": "$esbuild"
     },
-    "postcss-selector-parser": "^7.1.6"
+    "postcss-selector-parser": "^7.1.6",
+    "ws": "^8.23.4"
+  },
+  "engines": {
+    "node": ">=24.12.0"
   }
 }
