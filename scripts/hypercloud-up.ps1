@@ -300,7 +300,8 @@ finally {
 }
  -or
         $values.C107_PLANNER_SHARED_SECRET -eq $values.SQL_ADMIN_PASSWORD -or
-        $values.C107_PLANNER_SHARED_SECRET -eq $values.SQL_PASSWORD) {
+        $values.C107_PLANNER_SHARED_SECRET -eq $values.SQL_PASSWORD -or
+        $values.C107_PLANNER_SHARED_SECRET -eq $values.SQL_MIGRATION_PASSWORD) {
         $values.C107_PLANNER_SHARED_SECRET = New-Cloud107Secret
     }
 
