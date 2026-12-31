@@ -88,7 +88,11 @@ workloadsRouter.get('/:nodeId/:workloadId', async (req: Request, res: Response, 
 
 workloadsRouter.get('/:nodeId/:workloadId/logs', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const lines = req.query.lines ? parseInt(req.query.lines as string, 10) : 100;
+    const rawLines = req.query.lines;
+    const lines = rawLines === undefined ? 100 : Number(rawLines);
+    if (!Number.isInteger(lines) || lines < 1 || lines > 1000) {
+      return res.status(400).json(errorResponse('lines must be an integer between 1 and 1000', 400, req));
+    }
     const logs = await workloadService.getWorkloadLogs(req.params.nodeId, req.params.workloadId, lines);
     res.json(successResponse({ logs }, req));
   } catch (error: unknown) {
