@@ -12,6 +12,34 @@ spec:
       labels:
         app: cloud107
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: wait-for-schema
+          image: postgres:15-alpine
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cloud107-secrets
+                  key: SQL_PASSWORD
+          command:
+            - sh
+            - -c
+            - until [ "$(psql -h postgres -U cloud107_app -d cloud107 -Atqc "SELECT to_regclass('public.users') IS NOT NULL" 2>/dev/null)" = "t" ]; do sleep 2; done
       containers:
         - name: cloud107
           image: cloud107:1.0.7
@@ -22,6 +50,7 @@ spec:
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000
+            runAsGroup: 1000
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
@@ -40,7 +69,7 @@ spec:
             - name: SQL_HOST
               value: postgres
             - name: SQL_USER
-              value: postgres
+              value: cloud107_app
             - name: SQL_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -67,6 +96,13 @@ spec:
               value: http://core107-planner:5107
             - name: APP_URL
               value: http://cloud107:3000
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
           readinessProbe:
             httpGet:
               path: /api/v1/health
