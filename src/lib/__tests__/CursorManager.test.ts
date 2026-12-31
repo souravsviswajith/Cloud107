@@ -32,14 +32,14 @@ describe('CursorManager', () => {
 
     eventBus.emit('cursor-update', {
       id: 'custom-id',
-      base64Image: 'abcd',
+      base64Image: 'iVBORw0KGgoAAAANSUhEUg==',
       hotspotX: 10,
       hotspotY: 15,
     });
 
     // Check that it formats the CSS url correctly with hotspots
     expect(mockContainer.style.cursor).toMatch(
-      /url\(['"]data:image\/png;base64,abcd['"]\) 10 15, auto/,
+      /url\(['"]data:image\/png;base64,iVBORw0KGgoAAAANSUhEUg==['"]\) 10 15, auto/,
     );
   });
 
@@ -48,7 +48,7 @@ describe('CursorManager', () => {
 
     eventBus.emit('cursor-update', {
       id: 'custom-id',
-      base64Image: 'abcd',
+      base64Image: 'iVBORw0KGgoAAAANSUhEUg==',
       hotspotX: 10,
       hotspotY: 15,
     });
@@ -58,7 +58,7 @@ describe('CursorManager', () => {
     // Fire the same cursor again
     eventBus.emit('cursor-update', {
       id: 'custom-id',
-      base64Image: 'abcd',
+      base64Image: 'iVBORw0KGgoAAAANSUhEUg==',
       hotspotX: 10,
       hotspotY: 15,
     });
@@ -98,3 +98,37 @@ describe('CursorManager', () => {
     expect(mockContainer.style.cursor).toBe('wait');
   });
 });
+
+  it('rejects arbitrary CSS cursor expressions and malformed image payloads', () => {
+    cursorManager.attach(mockContainer);
+    eventBus.emit('cursor-update', {
+      id: 'unsafe-css',
+      cssCursor: "url(javascript:alert(1))",
+      hotspotX: 0,
+      hotspotY: 0,
+    });
+    expect(mockContainer.style.cursor).toBe('default');
+
+    eventBus.emit('cursor-update', {
+      id: 'unsafe-image',
+      base64Image: "abcd');url(https://attacker.invalid/x)",
+      hotspotX: 0,
+      hotspotY: 0,
+    });
+    expect(mockContainer.style.cursor).toBe('default');
+  });
+
+  it('bounds the cursor cache and releases event subscriptions on dispose', () => {
+    cursorManager.attach(mockContainer);
+    for (let index = 0; index < 140; index += 1) {
+      eventBus.emit('cursor-update', {
+        id: `cursor-${index}`,
+        cssCursor: 'pointer',
+        hotspotX: 0,
+        hotspotY: 0,
+      });
+    }
+    expect(cursorManager.getCacheSize()).toBe(128);
+    cursorManager.dispose();
+    expect(eventBus.listenerCount('cursor-update')).toBe(0);
+  });
