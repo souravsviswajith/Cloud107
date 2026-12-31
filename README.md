@@ -498,3 +498,17 @@ Contributions, bug reports, documentation improvements, and reproducible issue r
 5. Include clear reproduction steps when reporting a bug.
 
 For security-sensitive issues, follow [SECURITY.md](SECURITY.md) rather than publishing sensitive details in a public issue.
+
+
+## Optional AI provider configuration
+
+AI provider calls remain disabled until a provider API key and positive pricing rates are configured. Add the relevant values to .env:
+
+| Provider | Required values |
+|---|---|
+| GLM | GLM_API_KEY, GLM_INPUT_USD_PER_MILLION, GLM_OUTPUT_USD_PER_MILLION |
+| OpenAI-compatible fallback | AI_FALLBACK_API_KEY, AI_FALLBACK_INPUT_USD_PER_MILLION, AI_FALLBACK_OUTPUT_USD_PER_MILLION |
+
+Enter the provider's current published USD-per-million-token rates. Do not enter zero to represent an unknown or unconfigured price; an unpriced provider is not enabled. The default guardrails are USD 0.25 per user per UTC day and USD 0.05 per provider attempt. Override them with AI_DAILY_BUDGET_USD and AI_REQUEST_BUDGET_USD only after reviewing current provider pricing.
+
+The current budget ledger and API rate limiter are process-local protections for a single application instance. They are not a distributed billing system or a substitute for provider-side quotas. Do not horizontally scale the API until the ledger is moved to a transactional shared store and rate limiting is enforced at a shared gateway or datastore.
