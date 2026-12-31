@@ -78,26 +78,13 @@ cd Cloud107
 
 You should now be in the folder containing `README.md`, `Dockerfile`, and `docker-compose.yml`.
 
-### Step 2 — Create your local configuration file
+### Step 2 — Do not create `.env` manually
 
-Cloud107 uses a small set of local settings for PostgreSQL, Firebase sign-in, and the internal planner. These settings are stored in `.env`; they are not committed to Git. The Docker setup starts the application, PostgreSQL, migration job, and isolated planner service.
+Cloud107 has a first-run setup script for normal users. It generates unique database and planner secrets, creates a private `.env` file, validates Docker Compose configuration, starts the required services, checks API health, and opens the browser.
 
-The repository includes a template named `.env.example`. Copy it; do not put your private values into the template.
+You only need to create the Firebase project and enable Google sign-in in the next step. The setup script will ask for the Firebase Web API key and Project ID. It does not require Node.js or PostgreSQL to be installed on your computer.
 
-**Windows PowerShell**
-
-```powershell
-Copy-Item .env.example .env
-notepad .env
-```
-
-**macOS / Linux**
-
-```bash
-cp .env.example .env
-```
-
-On macOS/Linux, open `.env` in your preferred text editor.
+Advanced users can still configure `.env` manually using `.env.example`, but this is not the recommended installation path.
 
 ### Step 3 — Configure Firebase sign-in
 
@@ -117,40 +104,32 @@ FIREBASE_AUTH_DOMAIN=YOUR_PROJECT_ID.firebaseapp.com
 
 The Firebase Web API key and project ID identify the Firebase project; they are not server credentials. Do not download or distribute a Firebase service-account private key for this browser sign-in flow. The server verifies Firebase ID tokens against Google's published signing certificates.
 
-### Step 4 — Configure database and internal planner secrets
+### Step 4 — Run the first-time setup wizard
 
-Set the following values in `.env`. Generate unique random values; do not reuse your Firebase API key or personal passwords.
+**Windows PowerShell** (run from the Cloud107 repository folder):
 
-```env
-SQL_ADMIN_USER=postgres
-SQL_ADMIN_PASSWORD=REPLACE_WITH_A_STRONG_DATABASE_PASSWORD
-SQL_DB_NAME=cloud107
-SQL_USER=postgres
-SQL_PASSWORD=REPLACE_WITH_THE_SAME_DATABASE_PASSWORD
-C107_PLANNER_SHARED_SECRET=REPLACE_WITH_A_RANDOM_32_BYTE_OR_LONGER_SECRET
-C107_PLANNER_ENDPOINT=http://core107-planner:5107
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\hypercloud-up.ps1
 ```
 
-| Setting | Purpose |
-|---|---|
-| `SQL_ADMIN_USER` / `SQL_ADMIN_PASSWORD` | PostgreSQL account used by the migration service |
-| `SQL_DB_NAME` | Cloud107 database name |
-| `SQL_USER` / `SQL_PASSWORD` | PostgreSQL account used by the application |
-| `FIREBASE_API_KEY` / `FIREBASE_PROJECT_ID` | Firebase browser configuration and server-side token audience |
-| `C107_PLANNER_SHARED_SECRET` | Shared secret used only between the Cloud107 API and the internal Core107 planner |
-| `C107_PLANNER_ENDPOINT` | Internal Docker network address of the planner service |
-
-For this simple local setup, both PostgreSQL services use the `postgres` account. Set `SQL_PASSWORD` to exactly the same value as `SQL_ADMIN_PASSWORD`.
-
-Generate a random secret with Node.js:
+**macOS / Linux**:
 
 ```bash
-node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+bash scripts/hypercloud-up.sh
 ```
 
-Use a different generated value for `SQL_ADMIN_PASSWORD` and `C107_PLANNER_SHARED_SECRET`. On Windows PowerShell, the same `node -e` command works when Node.js is installed. If you do not have Node.js, use a trusted password manager to generate secrets with at least 32 random bytes.
+The wizard will:
 
-`C107_AUTH_SECRET` is obsolete and must not be configured. The old unsigned local-token authentication path has been retired. Do not add spaces around the equals sign. Never share or commit `.env`.
+1. Ask for the Firebase Web API key and Project ID if they were not provided by `firebase-applet-config.json`.
+2. Generate separate random PostgreSQL and planner secrets using the operating system cryptographic random generator.
+3. Create `.env` with restrictive file permissions and never print the generated secrets.
+4. Validate the Compose configuration.
+5. Build and start PostgreSQL, database migrations, the isolated Core107 planner, and Cloud107.
+6. Wait for the API health endpoint and open `http://localhost:3000` when ready.
+
+If `.env` already exists, the wizard validates the required values and does not overwrite it. Correct any reported missing or placeholder values, then run the wizard again.
+
+`C107_AUTH_SECRET` is obsolete and must not be configured. The old unsigned local-token authentication path has been retired. Never share or commit `.env`.
 
 ### Step 5 — Optional integrations
 
@@ -171,19 +150,21 @@ Only add credentials for integrations you have configured. The full list of vari
 
 Make sure Docker Desktop is running and that your terminal is inside the Cloud107 project folder (the folder containing `docker-compose.yml`).
 
-Run:
+After the first-run wizard has created `.env`, you can start Cloud107 again at any time with:
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 ```
 
-This command:
+For the initial installation, use the wizard in Step 4; it performs the build and first start automatically.
 
-1. Builds the Cloud107 application image.
-2. Starts the PostgreSQL database.
-3. Waits for PostgreSQL to become healthy.
-4. Runs the database migration service.
-5. Starts Cloud107 after the migration service completes successfully.
+The Compose startup sequence:
+
+1. Starts the PostgreSQL database.
+2. Waits for PostgreSQL to become healthy.
+3. Runs the database migration service.
+4. Starts the Core107 planner on an isolated internal network.
+5. Starts Cloud107 after migrations and planner health checks succeed.
 
 The first start can take several minutes because Docker may need to download images and install dependencies. Later starts are usually faster.
 
