@@ -395,6 +395,10 @@ function loadGooglePickerApi(): Promise<void> {
       script.defer = true;
     }
 
+    if (script.isConnected && win.gapi) {
+      loadPickerModule();
+      return;
+    }
     script.addEventListener('load', loadPickerModule, { once: true });
     script.addEventListener('error', () => fail(new Error('Failed to load Google Picker script.')), {
       once: true,
