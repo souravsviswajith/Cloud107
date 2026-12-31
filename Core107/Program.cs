@@ -47,7 +47,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapPost("/plan", (PlanRequest request, ExecutionPlanner planner) =>
 {
     var plan = planner.PlanWorkload(request.Workload, request.Node);
-    return Results.Ok(plan);
+    return Results.Ok(ExecutionPlanSigner.Sign(plan, Encoding.UTF8.GetBytes(plannerSecret)));
 });
 
 app.Run();
