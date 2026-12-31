@@ -13,6 +13,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    networks:
+      - backend
 
   cloud107-migrate:
     build:
@@ -31,6 +33,8 @@ services:
       SQL_DB_NAME: ${SQL_DB_NAME:-cloud107}
       SQL_ADMIN_USER: ${SQL_ADMIN_USER:-postgres}
       SQL_ADMIN_PASSWORD: ${SQL_ADMIN_PASSWORD:?SQL_ADMIN_PASSWORD is required}
+    networks:
+      - backend
 
   core107-planner:
     build:
@@ -47,6 +51,8 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    networks:
+      - planner
 
   cloud107:
     build:
@@ -79,6 +85,16 @@ services:
       APP_URL: ${APP_URL:-http://localhost:3000}
     ports:
       - "3000:3000"
+    networks:
+      - backend
+      - planner
 
 volumes:
   cloud107-postgres:
+
+networks:
+  backend:
+    driver: bridge
+  planner:
+    driver: bridge
+    internal: true
