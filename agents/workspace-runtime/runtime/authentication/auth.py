@@ -19,3 +19,17 @@ class AuthenticationManager:
         if not self.jwt_token:
             raise RuntimeError("Runtime is not authenticated")
         return self.jwt_token
+
+    def verify_server_message(self, message: dict) -> bool:
+        import hashlib
+        import hmac
+        import json
+        if not self.jwt_token or not isinstance(message, dict):
+            return False
+        signature = message.get("signature")
+        if not isinstance(signature, str) or len(signature) != 64:
+            return False
+        unsigned = {key: value for key, value in message.items() if key != "signature"}
+        canonical = json.dumps(unsigned, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        expected = hmac.new(self.jwt_token.encode("utf-8"), canonical, hashlib.sha256).hexdigest()
+        return hmac.compare_digest(expected, signature)
