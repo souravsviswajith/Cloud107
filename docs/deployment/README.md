@@ -15,7 +15,7 @@ The current local deployment uses Docker Compose. Other delivery targets are lis
 <tr>
 <td align="center"><strong>POSTGRESQL</strong><br><sub>(PostgreSQL 15 · SQL · Drizzle)</sub></td>
 <td align="center"><strong>MIGRATION</strong><br><sub>(Node.js · npm · Drizzle migrations)</sub></td>
-<td align="center"><strong>CORE107 PLANNER</strong><br><sub>(.NET 8 · authenticated internal HTTP)</sub></td>
+<td align="center"><strong>CORE107 PLANNER</strong><br><sub>(.NET 10 LTS · authenticated internal HTTP)</sub></td>
 <td align="center"><strong>CLOUD107</strong><br><sub>(Node.js 24 · TypeScript · Express · Firebase Auth)</sub></td>
 </tr>
 <tr>
@@ -160,7 +160,7 @@ npm ci / npm run build
       ▼
 Cloud107 image → non-root node runtime
 
-.NET 8 SDK build stage
+.NET 10 LTS SDK build stage
       │
       ▼
 dotnet publish Core107
@@ -224,7 +224,7 @@ docker compose ps
 | Layer | Current technology | Role |
 |---|---|---|
 | Application | Node.js 24, TypeScript, Express, Firebase Auth | Cloud107 API |
-| Planner | .NET 8, ASP.NET Core | Internal authenticated planning service |
+| Planner | .NET 10 LTS, ASP.NET Core | Internal authenticated planning service |
 | Database | PostgreSQL 15, SQL, Drizzle | Persistent state |
 | Migration | Node.js / npm | Schema migration |
 | Container | Docker / Compose | Local deployment topology |
