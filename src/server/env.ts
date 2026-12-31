@@ -10,7 +10,7 @@ const envSchema = z
     SQL_USER: z.string().optional(),
     SQL_PASSWORD: z.string().optional(),
     SQL_DB_NAME: z.string().optional(),
-    C107_AUTH_SECRET: z.string().optional(),
+    FIREBASE_PROJECT_ID: z.string().trim().min(1).optional(),
   })
   .superRefine((data, ctx) => {
     const sqlKeys = ['SQL_HOST', 'SQL_USER', 'SQL_PASSWORD', 'SQL_DB_NAME'] as const;
@@ -26,19 +26,27 @@ const envSchema = z
         }
       }
     }
+
+    if (data.NODE_ENV === 'production' && !data.FIREBASE_PROJECT_ID) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['FIREBASE_PROJECT_ID'],
+        message: 'FIREBASE_PROJECT_ID is required in production for Firebase ID token verification',
+      });
+    }
   });
 
 export function validateEnv(input: NodeJS.ProcessEnv = process.env) {
   return envSchema.safeParse(input);
 }
 
-const _env = validateEnv(process.env);
+const parsedEnv = validateEnv(process.env);
 
-if (!_env.success) {
-  console.warn(
-    '⚠️ Invalid environment variables. Some features may not work:',
-    _env.error.format(),
-  );
+if (!parsedEnv.success) {
+  console.error('Invalid server environment configuration:', parsedEnv.error.format());
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Server environment validation failed');
+  }
 }
 
-export const env = _env.success ? _env.data : process.env;
+export const env = parsedEnv.success ? parsedEnv.data : process.env;
