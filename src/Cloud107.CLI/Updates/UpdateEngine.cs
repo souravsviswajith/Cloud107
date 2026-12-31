@@ -213,7 +213,7 @@ public sealed class UpdateEngine
 
     private bool VerifyCryptographicSignature(UpdateManifest manifest, byte[] signature, byte[] trustedKey)
     {
-        if (trustedKey.Length != 32 || trustedKey.All(value => value == 0) ||
+        if (trustedKey.Length < 40 || trustedKey.Length > 128 || trustedKey.All(value => value == 0) ||
             signature.Length != 64 || string.IsNullOrWhiteSpace(_trustedKeyId) ||
             !string.Equals(manifest.SignatureKeyId, _trustedKeyId, StringComparison.Ordinal))
         {
@@ -277,7 +277,7 @@ public sealed class UpdateEngine
             var publicKey = PublicKey.Import(
                 SignatureAlgorithm.Ed25519,
                 trustedKey,
-                KeyBlobFormat.RawPublicKey);
+                KeyBlobFormat.PkixPublicKey);
             return SignatureAlgorithm.Ed25519.Verify(publicKey, canonicalManifest, signature);
         }
         catch (CryptographicException)
