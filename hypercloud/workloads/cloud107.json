@@ -16,7 +16,12 @@
     "runtime": {
       "adapter": "docker-compose",
       "composeFile": "docker-compose.yml",
-      "services": ["postgres", "cloud107-migrate", "cloud107"]
+      "services": [
+        "postgres",
+        "cloud107-migrate",
+        "core107-planner",
+        "cloud107"
+      ]
     },
     "entrypoint": {
       "protocol": "http",
@@ -33,6 +38,11 @@
         "name": "database-migrations",
         "service": "cloud107-migrate",
         "readiness": "successful-completion"
+      },
+      {
+        "name": "core107-planner",
+        "service": "core107-planner",
+        "readiness": "compose-healthcheck"
       }
     ],
     "persistence": [
@@ -45,7 +55,9 @@
     "secrets": [
       "SQL_ADMIN_PASSWORD",
       "SQL_PASSWORD",
-      "C107_AUTH_SECRET"
+      "FIREBASE_API_KEY",
+      "FIREBASE_PROJECT_ID",
+      "C107_PLANNER_SHARED_SECRET"
     ],
     "placement": {
       "default": "local",
@@ -54,6 +66,7 @@
     },
     "security": {
       "publicDatabasePort": false,
+      "plannerIsolatedNetwork": true,
       "requiresOperatorSuppliedSecrets": true,
       "doNotExposeWithoutTlsAndAccessControl": true
     },
