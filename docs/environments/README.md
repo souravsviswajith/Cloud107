@@ -45,7 +45,7 @@ This page documents the environment inputs currently present in the Cloud107 rep
 
 | Area | Current technology | Role |
 |---|---|---|
-| Application runtime | Node.js 22 | Server and tooling runtime |
+| Application runtime | Node.js 24 | Server and tooling runtime |
 | Language | TypeScript | Main application language |
 | Web tooling | Vite | Frontend development/build |
 | Database | PostgreSQL / Drizzle | Persistent application state |
