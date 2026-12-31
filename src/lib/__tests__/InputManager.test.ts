@@ -48,3 +48,36 @@ describe('InputManager', () => {
     expect(emitSpy).toHaveBeenCalledWith('pointer-lock-restore');
   });
 });
+
+describe('EventBus', () => {
+  it('handles prototype-named events and supports unsubscription', () => {
+    const bus = new EventBus();
+    const callback = vi.fn();
+    const unsubscribe = bus.on('__proto__', callback);
+
+    bus.emit('__proto__', { safe: true });
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(bus.listenerCount('__proto__')).toBe(1);
+
+    unsubscribe();
+    bus.emit('__proto__', { safe: false });
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(bus.listenerCount('__proto__')).toBe(0);
+  });
+
+  it('supports one-shot listeners and clearing events', () => {
+    const bus = new EventBus();
+    const once = vi.fn();
+    const persistent = vi.fn();
+    bus.once('constructor', once);
+    bus.on('constructor', persistent);
+
+    bus.emit('constructor');
+    bus.emit('constructor');
+    expect(once).toHaveBeenCalledTimes(1);
+    expect(persistent).toHaveBeenCalledTimes(2);
+
+    bus.clear('constructor');
+    expect(bus.listenerCount('constructor')).toBe(0);
+  });
+});
