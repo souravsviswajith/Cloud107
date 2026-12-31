@@ -12,6 +12,8 @@ const envSchema = z
     SQL_DB_NAME: z.string().optional(),
     FIREBASE_PROJECT_ID: z.string().trim().min(1).optional(),
     C107_PLANNER_SHARED_SECRET: z.string().min(32).optional(),
+    C107_UPDATE_KEY_ID: z.string().trim().min(1).max(128).optional(),
+    C107_UPDATE_ED25519_PUBLIC_KEY: z.string().trim().regex(/^[A-Za-z0-9+/]+={0,2}$/).optional(),
   })
   .superRefine((data, ctx) => {
     const sqlKeys = ['SQL_HOST', 'SQL_USER', 'SQL_PASSWORD', 'SQL_DB_NAME'] as const;
@@ -26,6 +28,14 @@ const envSchema = z
           });
         }
       }
+    }
+
+    if (Boolean(data.C107_UPDATE_KEY_ID) !== Boolean(data.C107_UPDATE_ED25519_PUBLIC_KEY)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['C107_UPDATE_ED25519_PUBLIC_KEY'],
+        message: 'C107_UPDATE_KEY_ID and C107_UPDATE_ED25519_PUBLIC_KEY must be configured together',
+      });
     }
 
     if (data.NODE_ENV === 'production' && !data.C107_PLANNER_SHARED_SECRET) {
