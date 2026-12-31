@@ -40,6 +40,9 @@ jobs:
       - name: Security audit
         run: npm audit --audit-level=moderate
 
+      - name: Type check
+        run: npx tsc --noEmit
+
       - name: Lint
         run: npm run lint
 
