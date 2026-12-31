@@ -15,7 +15,7 @@ import {
 import { useShell } from '../contexts/ShellContext';
 
 export function CommandPalette() {
-  const { setCommandPaletteOpen, setActiveMode, setActiveApp } = useShell();
+  const { setCommandPaletteOpen, setActiveMode, setActiveApp, setActiveVm, activeVm, addNotification } = useShell();
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -44,6 +44,8 @@ export function CommandPalette() {
       color: 'text-blue-400',
       action: () => {
         setActiveMode('dashboard');
+        setActiveVm(null);
+        setActiveApp(null);
         handleClose();
       },
     },
@@ -53,6 +55,15 @@ export function CommandPalette() {
       icon: Monitor,
       color: 'text-emerald-400',
       action: () => {
+        if (!activeVm) {
+          addNotification({
+            title: 'No active workspace',
+            message: 'Select a workspace from Overview before opening Desktop Mode.',
+            type: 'warning',
+          });
+          handleClose();
+          return;
+        }
         setActiveMode('desktop');
         handleClose();
       },
@@ -63,6 +74,15 @@ export function CommandPalette() {
       icon: Terminal,
       color: 'text-purple-400',
       action: () => {
+        if (!activeVm) {
+          addNotification({
+            title: 'No active workspace',
+            message: 'Select a workspace from Overview before opening the Application Library.',
+            type: 'warning',
+          });
+          handleClose();
+          return;
+        }
         setActiveMode('application');
         setActiveApp(null);
         handleClose();
@@ -75,6 +95,8 @@ export function CommandPalette() {
       color: 'text-rose-400',
       action: () => {
         setActiveMode('diagnostics');
+        setActiveVm(null);
+        setActiveApp(null);
         handleClose();
       },
     },
