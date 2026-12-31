@@ -14,6 +14,19 @@ ALTER SCHEMA public OWNER TO cloud107_migrator;
 GRANT USAGE, CREATE ON SCHEMA public TO cloud107_migrator;
 GRANT USAGE ON SCHEMA public TO cloud107_app;
 
+DO $
+DECLARE
+  object_record record;
+BEGIN
+  FOR object_record IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
+    EXECUTE format('ALTER TABLE public.%I OWNER TO cloud107_migrator', object_record.tablename);
+  END LOOP;
+  FOR object_record IN SELECT sequencename FROM pg_sequences WHERE schemaname = 'public' LOOP
+    EXECUTE format('ALTER SEQUENCE public.%I OWNER TO cloud107_migrator', object_record.sequencename);
+  END LOOP;
+END
+$;
+
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO cloud107_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO cloud107_app;
 
