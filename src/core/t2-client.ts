@@ -5,12 +5,27 @@ import type { WorkloadRepresentation } from './workload';
 export async function planWorkload(
   workload: WorkloadRepresentation,
   node: NodeCapabilities,
-  endpoint = 'http://localhost:5107',
+  endpoint = process.env.C107_PLANNER_ENDPOINT ?? 'http://127.0.0.1:5107',
 ): Promise<ExecutionPlan> {
-  const response = await fetch(`${endpoint}/plan`, {
+  const plannerSecret = process.env.C107_PLANNER_SHARED_SECRET;
+  if (!plannerSecret || Buffer.byteLength(plannerSecret, 'utf8') < 32) {
+    throw new Error('C107_PLANNER_SHARED_SECRET must contain at least 32 UTF-8 bytes.');
+  }
+
+  const plannerUrl = new URL(endpoint);
+  const localHosts = new Set(['localhost', '127.0.0.1', '::1']);
+  if (plannerUrl.protocol !== 'https:' && !(plannerUrl.protocol === 'http:' && localHosts.has(plannerUrl.hostname))) {
+    throw new Error('Remote planner endpoints must use HTTPS.');
+  }
+
+  const response = await fetch(new URL('/plan', plannerUrl), {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${plannerSecret}`,
+    },
     body: JSON.stringify({ workload, node }),
+    signal: AbortSignal.timeout(15_000),
   });
 
   if (!response.ok) {
