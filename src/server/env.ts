@@ -16,6 +16,7 @@ const envSchema = z
     SQL_PASSWORD: z.string().optional(),
     SQL_DB_NAME: z.string().optional(),
     FIREBASE_PROJECT_ID: optionalNonEmptyString,
+    C107_ALLOWED_ORIGINS: optionalNonEmptyString,
     C107_PLANNER_SHARED_SECRET: z.preprocess(
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
       z.string().min(32).optional(),
