@@ -83,6 +83,7 @@ services:
       C107_PLANNER_SHARED_SECRET: ${C107_PLANNER_SHARED_SECRET:?C107_PLANNER_SHARED_SECRET is required}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       APP_URL: ${APP_URL:-http://localhost:3000}
+      C107_ALLOWED_ORIGINS: ${C107_ALLOWED_ORIGINS:-http://localhost:3000}
     ports:
       - "3000:3000"
     networks:
