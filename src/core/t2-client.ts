@@ -14,7 +14,9 @@ export async function planWorkload(
 
   const plannerUrl = new URL(endpoint);
   const localHosts = new Set(['localhost', '127.0.0.1', '::1']);
-  if (plannerUrl.protocol !== 'https:' && !(plannerUrl.protocol === 'http:' && localHosts.has(plannerUrl.hostname))) {
+  const isolatedPlannerHosts = new Set(['core107-planner']);
+  const isAllowedHttpHost = localHosts.has(plannerUrl.hostname) || isolatedPlannerHosts.has(plannerUrl.hostname);
+  if (plannerUrl.protocol !== 'https:' && !(plannerUrl.protocol === 'http:' && isAllowedHttpHost)) {
     throw new Error('Remote planner endpoints must use HTTPS.');
   }
 
