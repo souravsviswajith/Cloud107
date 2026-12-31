@@ -25,7 +25,7 @@ if (-not [string]::Equals($actualSha256, $expectedSha256, [StringComparison]::Or
 
 # Execute the locally verified file; never pipe remote content into IEX.
 & $installerPath
-if ($LASTEXITCODE -ne 0) {
+if (-not $?) {
     throw "Verified Chocolatey installer returned a non-zero exit code."
 }
 $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" +
