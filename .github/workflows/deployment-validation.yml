@@ -53,16 +53,20 @@ jobs:
     env:
       SQL_ADMIN_USER: postgres
       SQL_ADMIN_PASSWORD: cloud107-ci-admin
-      SQL_USER: postgres
-      SQL_PASSWORD: cloud107-ci-admin
+      SQL_MIGRATION_PASSWORD: cloud107-ci-migration-secret
+      SQL_USER: cloud107_app
+      SQL_PASSWORD: cloud107-ci-application-secret
       SQL_DB_NAME: cloud107
       FIREBASE_API_KEY: cloud107-ci-firebase-api-key
       FIREBASE_PROJECT_ID: cloud107-ci
       C107_PLANNER_SHARED_SECRET: cloud107-ci-planner-secret-at-least-32-bytes
       APP_URL: http://localhost:3000
+      C107_ALLOWED_ORIGINS: http://localhost:3000
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
       - name: Start Cloud107 stack
         run: docker compose up -d --build
       - name: Wait for application health
