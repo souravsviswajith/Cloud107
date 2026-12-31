@@ -33,12 +33,12 @@ This document maps Cloud107 controls to the language, framework, SDK, and platfo
 
 | Stack | Implementation reference | Official documentation |
 |---|---|---|
-| .NET 8 / ASP.NET Core | Loopback-first planner host, authenticated middleware, health endpoint | [ASP.NET Core middleware](https://learn.microsoft.com/aspnet/core/fundamentals/middleware/), [.NET 8](https://learn.microsoft.com/dotnet/core/whats-new/dotnet-8/overview) |
+| .NET 10 LTS / ASP.NET Core | Loopback-first planner host, authenticated middleware, health endpoint | [ASP.NET Core middleware](https://learn.microsoft.com/aspnet/core/fundamentals/middleware/), [.NET 10 LTS](https://learn.microsoft.com/dotnet/core/whats-new/dotnet-10/overview) |
 | NSec.Cryptography | Ed25519 verification over canonical manifest bytes | [NSec installation](https://nsec.rocks/docs/install), [NSec API](https://nsec.rocks/docs/api/) |
 | .NET cryptography | Fixed-time signature comparison and cryptographic exception handling | [Cryptographic signatures in .NET](https://learn.microsoft.com/dotnet/standard/security/cryptographic-signatures) |
 | .NET filesystem | Contained staging paths and same-volume directory activation | [System.IO](https://learn.microsoft.com/dotnet/api/system.io) |
 
-The updater project targets .NET 8 and uses NSec.Cryptography 25.4.0, the package line compatible with .NET 8. The default public key is intentionally empty: update verification fails unless a valid Ed25519 SubjectPublicKeyInfo public key and matching key ID are configured. No placeholder key is trusted.
+The updater project targets .NET 10 LTS and uses NSec.Cryptography 25.4.0, the package line compatible with .NET 10 LTS. The default public key is intentionally empty: update verification fails unless a valid Ed25519 SubjectPublicKeyInfo public key and matching key ID are configured. No placeholder key is trusted.
 
 Required updater configuration:
 
@@ -105,3 +105,6 @@ The following are the official implementation references for future provider ada
 6. Record provisioning, credential issuance, resource deletion, and policy changes with a correlation ID and immutable audit metadata.
 7. Keep provider-specific logic behind adapters; the Cloud107 scheduling model must not assume a single provider's resource schema.
 8. Do not claim GPU scheduling, graphics streaming, or workload isolation until the provider adapter and data-plane implementation have integration and abuse-case tests.
+
+
+**Runtime support decision:** .NET 8 reached end of support on November 10, 2026. Core107 and the C# updater now target .NET 10 LTS; keep the SDK/runtime images and CI on current 10.0 servicing releases. Microsoft lists .NET 10 LTS support through November 14, 2028. See the [official .NET support policy](https://dotnet.microsoft.com/en-us/platform/support/policy) and [Microsoft's .NET 8/9 end-of-support announcement](https://devblogs.microsoft.com/dotnet/dotnet-8-9-end-of-support/).
