@@ -31,10 +31,10 @@ jobs:
           python-version: "3.11"
       - name: Install agent dependencies
         working-directory: ${{ matrix.working-directory }}
-        run: python -m pip install -r requirements.txt
+        run: python -m pip install -r requirements.txt pytest
       - name: Run security regression tests
         working-directory: ${{ matrix.working-directory }}
-        run: python -m unittest discover -s tests -v
+        run: python -m pytest -q tests
       - name: Compile agent source
         working-directory: ${{ matrix.working-directory }}
         run: python -m compileall -q agent
@@ -49,7 +49,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install test dependencies
-        run: python -m pip install "pydantic-settings>=2.2.1" "websockets>=14.0,<16.0"
+        run: python -m pip install "pydantic-settings>=2.2.1" "websockets>=14.0,<16.0" pytest
       - name: Run security regression tests
         working-directory: workspace-runtime
         run: python -m unittest discover -s tests -v
