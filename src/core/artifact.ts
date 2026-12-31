@@ -16,7 +16,7 @@ export const artifactReferenceSchema = z.object({
         !value.startsWith('/') &&
         !value.startsWith('\\\\') &&
         !/^[A-Za-z]:/.test(value) &&
-        !value.includes('\\\\') &&
+        !value.includes('\\') &&
         value.split('/').every((part) => part.length > 0 && part !== '.' && part !== '..'),
       'Artifact path must be a normalized relative path',
     ),
