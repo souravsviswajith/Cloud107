@@ -16,20 +16,46 @@ services:
     networks:
       - backend
 
+  cloud107-db-bootstrap:
+    image: postgres:15-alpine
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${SQL_ADMIN_PASSWORD:?SQL_ADMIN_PASSWORD is required}
+      SQL_ADMIN_USER: ${SQL_ADMIN_USER:-postgres}
+      SQL_DB_NAME: ${SQL_DB_NAME:-cloud107}
+      SQL_MIGRATION_PASSWORD: ${SQL_MIGRATION_PASSWORD:?SQL_MIGRATION_PASSWORD is required}
+      SQL_PASSWORD: ${SQL_PASSWORD:?SQL_PASSWORD is required}
+    command:
+      - sh
+      - -c
+      - >-
+        psql -h postgres -U "$SQL_ADMIN_USER" -d "$SQL_DB_NAME"
+        -v ON_ERROR_STOP=1
+        -v migration_password="$SQL_MIGRATION_PASSWORD"
+        -v app_password="$SQL_PASSWORD"
+        -f /bootstrap/bootstrap-roles.sql
+    volumes:
+      - ./infra/database/bootstrap-roles.sql:/bootstrap/bootstrap-roles.sql:ro
+    networks:
+      - backend
+
   cloud107-migrate:
     build:
       context: .
       dockerfile: Dockerfile
     restart: "no"
     depends_on:
-      postgres:
-        condition: service_healthy
+      cloud107-db-bootstrap:
+        condition: service_completed_successfully
     command: ["npm", "run", "db:migrate"]
     environment:
       NODE_ENV: production
       SQL_HOST: postgres
-      SQL_USER: ${SQL_ADMIN_USER:-postgres}
-      SQL_PASSWORD: ${SQL_ADMIN_PASSWORD:?SQL_ADMIN_PASSWORD is required}
+      SQL_USER: cloud107_migrator
+      SQL_PASSWORD: ${SQL_MIGRATION_PASSWORD:?SQL_MIGRATION_PASSWORD is required}
       SQL_DB_NAME: ${SQL_DB_NAME:-cloud107}
       SQL_ADMIN_USER: ${SQL_ADMIN_USER:-postgres}
       SQL_ADMIN_PASSWORD: ${SQL_ADMIN_PASSWORD:?SQL_ADMIN_PASSWORD is required}
@@ -69,7 +95,7 @@ services:
     environment:
       NODE_ENV: production
       SQL_HOST: postgres
-      SQL_USER: ${SQL_USER:-postgres}
+      SQL_USER: cloud107_app
       SQL_PASSWORD: ${SQL_PASSWORD:?SQL_PASSWORD is required}
       SQL_DB_NAME: ${SQL_DB_NAME:-cloud107}
       FIREBASE_API_KEY: ${FIREBASE_API_KEY:?FIREBASE_API_KEY is required}
