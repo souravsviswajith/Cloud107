@@ -54,7 +54,15 @@ else
     grep -Eq "^${key}=.+" .env || fail "Existing .env is missing $key. Review .env and run setup again."
   done
   planner_secret="$(sed -n 's/^C107_PLANNER_SHARED_SECRET=//p' .env | head -n1)"
-  [[ "${#planner_secret}" -ge 32 ]] || fail "C107_PLANNER_SHARED_SECRET must contain at least 32 characters."
+  planner_secret_bytes="$(printf '%s' "$planner_secret" | wc -c | tr -d ' ')"
+  [[ "$planner_secret_bytes" -ge 32 ]] || fail "C107_PLANNER_SHARED_SECRET must contain at least 32 UTF-8 bytes."
+  admin_password="$(sed -n 's/^SQL_ADMIN_PASSWORD=//p' .env | head -n1)"
+  app_password="$(sed -n 's/^SQL_PASSWORD=//p' .env | head -n1)"
+  [[ "$admin_password" == "$app_password" ]] || fail "For the current local Compose setup, SQL_PASSWORD must equal SQL_ADMIN_PASSWORD."
+  for key in SQL_ADMIN_PASSWORD SQL_PASSWORD C107_PLANNER_SHARED_SECRET; do
+    value="$(sed -n "s/^${key}=//p" .env | head -n1)"
+    [[ ! "$value" =~ ^(change-this|replace-with|your_) ]] || fail "$key still contains a placeholder value."
+  done
   grep -Eq '^FIREBASE_API_KEY=[A-Za-z0-9_-]{20,}
 fi
 
