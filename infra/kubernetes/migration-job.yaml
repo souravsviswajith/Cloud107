@@ -102,6 +102,10 @@ spec:
           env:
             - name: NODE_ENV
               value: production
+            - name: HOME
+              value: /tmp
+            - name: npm_config_cache
+              value: /tmp/npm-cache
             - name: SQL_HOST
               value: postgres
             - name: SQL_USER
