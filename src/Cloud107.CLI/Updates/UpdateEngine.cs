@@ -7,7 +7,8 @@
 
 using System.Diagnostics;
 using System.Security.Cryptography;
-using System.Text;
+using System.Text.Json;
+using NSec.Cryptography;
 
 namespace Cloud107.CLI.Updates;
 
@@ -30,6 +31,7 @@ public sealed class UpdateEngine
     private readonly Func<LocalNodeProfile> _nodeProfileProvider;
     private readonly Func<Task<bool>> _daemonHealthCheckProbe;
     private readonly byte[] _trustedPublicKeyBytes;
+    private readonly string? _trustedKeyId;
 
     public UpdateEngine(
         IUpdateSource updateSource,
@@ -38,7 +40,8 @@ public sealed class UpdateEngine
         string? installRoot = null,
         Func<LocalNodeProfile>? nodeProfileProvider = null,
         Func<Task<bool>>? daemonHealthCheckProbe = null,
-        byte[]? trustedPublicKeyBytes = null)
+        byte[]? trustedPublicKeyBytes = null,
+        string? trustedKeyId = null)
     {
         _updateSource = updateSource ?? throw new ArgumentNullException(nameof(updateSource));
         _checkpointRoot = checkpointRoot ?? "/var/lib/cloud107/checkpoints";
@@ -46,8 +49,11 @@ public sealed class UpdateEngine
         _installRoot = installRoot ?? "/opt/cloud107";
         _nodeProfileProvider = nodeProfileProvider ?? GetDefaultLocalNodeProfile;
         _daemonHealthCheckProbe = daemonHealthCheckProbe ?? CheckDefaultDaemonHealthAsync;
-        // Default Ed25519 root authority public key placeholder
-        _trustedPublicKeyBytes = trustedPublicKeyBytes ?? new byte[32];
+        // A release verification key is deployment configuration, never a placeholder.
+        var configuredKey = Environment.GetEnvironmentVariable("C107_UPDATE_ED25519_PUBLIC_KEY");
+        _trustedPublicKeyBytes = trustedPublicKeyBytes ??
+            (string.IsNullOrWhiteSpace(configuredKey) ? Array.Empty<byte>() : Convert.FromBase64String(configuredKey));
+        _trustedKeyId = trustedKeyId ?? Environment.GetEnvironmentVariable("C107_UPDATE_KEY_ID");
     }
 
     /// <summary>
@@ -196,22 +202,83 @@ public sealed class UpdateEngine
         }
     }
 
-    private static bool VerifyCryptographicSignature(UpdateManifest manifest, byte[] signature, byte[] trustedKey)
+    private bool VerifyCryptographicSignature(UpdateManifest manifest, byte[] signature, byte[] trustedKey)
     {
-        // When running in test/mock mode with empty key, perform payload structure validation
-        if (trustedKey.Length == 0 || trustedKey.All(b => b == 0))
+        if (trustedKey.Length != 32 || trustedKey.All(value => value == 0) ||
+            signature.Length != 64 || string.IsNullOrWhiteSpace(_trustedKeyId) ||
+            !string.Equals(manifest.SignatureKeyId, _trustedKeyId, StringComparison.Ordinal))
         {
-            return !string.IsNullOrWhiteSpace(manifest.ManifestSignatureHex) && signature.Length > 0;
+            return false;
         }
 
-        // Real Ed25519 verification over manifest content hash
-        var manifestContent = $"{manifest.Version}:{manifest.GitCommitHash}:{manifest.TargetSchemaVersion}";
-        var contentBytes = Encoding.UTF8.GetBytes(manifestContent);
-        
-        // In .NET 10, Ed25519 or standard RSA/ECDSA verification is executed here:
-        using var sha256 = SHA256.Create();
-        var hash = sha256.ComputeHash(contentBytes);
-        return hash.Length > 0 && signature.Length > 0;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(
+                manifest.ManifestSignatureHex,
+                "^[0-9a-fA-F]{128}$",
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+        {
+            return false;
+        }
+
+        byte[] declaredSignature;
+        try
+        {
+            declaredSignature = Convert.FromHexString(manifest.ManifestSignatureHex);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+
+        if (!CryptographicOperations.FixedTimeEquals(declaredSignature, signature))
+        {
+            return false;
+        }
+
+        var canonicalManifest = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Version = manifest.Version.ToString(),
+            manifest.ReleaseChannel,
+            manifest.GitCommitHash,
+            PublishedAt = manifest.PublishedAt.ToUniversalTime().ToString("O"),
+            manifest.SignatureKeyId,
+            Artifacts = manifest.Artifacts
+                .OrderBy(item => item.RelativeFilePath, StringComparer.Ordinal)
+                .Select(item => new
+                {
+                    item.RelativeFilePath,
+                    item.Sha256HashHex,
+                    item.FileSizeBytes
+                }),
+            Compatibility = new
+            {
+                Architectures = manifest.Compatibility.SupportedArchitectures
+                    .OrderBy(value => value, StringComparer.Ordinal),
+                OperatingSystems = manifest.Compatibility.SupportedOperatingSystems
+                    .OrderBy(value => value, StringComparer.Ordinal),
+                manifest.Compatibility.MinRamBytes,
+                manifest.Compatibility.MinFreeDiskBytes,
+                manifest.Compatibility.MinimumKernelVersion
+            },
+            manifest.TargetSchemaVersion,
+            manifest.RequiresDatabaseMigration
+        });
+
+        try
+        {
+            var publicKey = PublicKey.Import(
+                SignatureAlgorithm.Ed25519,
+                trustedKey,
+                KeyBlobFormat.RawPublicKey);
+            return SignatureAlgorithm.Ed25519.Verify(publicKey, canonicalManifest, signature);
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 
     private static void VerifyHardwareCompatibility(HardwareCompatibilityRequirement req, LocalNodeProfile profile)
