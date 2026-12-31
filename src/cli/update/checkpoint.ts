@@ -7,7 +7,7 @@ import { isValidSemver } from './compatibility';
 const C107_DIR = path.resolve(process.cwd(), '.c107');
 const CHECKPOINTS_DIR = path.resolve(C107_DIR, 'checkpoints');
 const STAGED_DIR = path.resolve(C107_DIR, 'staged');
-const CHECKPOINT_ID_PATTERN = /^chk-\\d+-[0-9a-f-]{36}$/i;
+const CHECKPOINT_ID_PATTERN = /^chk-\d+-[0-9a-f-]{36}$/i;
 const CRITICAL_FILES = ['package.json', 'metadata.json', 'index.html'];
 
 function assertContained(root: string, target: string): string {
