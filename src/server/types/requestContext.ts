@@ -7,12 +7,3 @@ export interface RequestContext {
   ip?: string;
   userAgent?: string;
 }
-
-declare module 'express-serve-static-core' {
-  interface Request {
-    context: RequestContext;
-    // Keeping for backwards compatibility
-    user?: { uid: string; email?: string };
-    id: string;
-  }
-}
