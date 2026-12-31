@@ -10,9 +10,16 @@ internal static class UpdateManifestValidator
     private static readonly Regex SafeHash = new("^[0-9a-fA-F]{64}$", RegexOptions.CultureInvariant);
     private static readonly Regex SafeSignature = new("^[0-9a-fA-F]{128}$", RegexOptions.CultureInvariant);
 
+    public static void ValidateChannel(string channel)
+    {
+        if (string.IsNullOrWhiteSpace(channel) || !SafeChannel.IsMatch(channel))
+            throw new InvalidDataException("Update release channel is invalid.");
+    }
+
     public static void Validate(UpdateManifest manifest, string expectedChannel)
     {
         ArgumentNullException.ThrowIfNull(manifest);
+        ValidateChannel(expectedChannel);
         if (!SafeChannel.IsMatch(expectedChannel) ||
             !string.Equals(manifest.ReleaseChannel, expectedChannel, StringComparison.Ordinal))
         {
