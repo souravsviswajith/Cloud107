@@ -185,6 +185,19 @@ export function verifyArtifactHashes(
     }
 
     try {
+      const linkInfo = fs.lstatSync(fullPath);
+      const realPath = fs.realpathSync(fullPath);
+      const realRelative = path.relative(root, realPath);
+      if (
+        linkInfo.isSymbolicLink() ||
+        !linkInfo.isFile() ||
+        realRelative === '..' ||
+        realRelative.startsWith('..' + path.sep) ||
+        path.isAbsolute(realRelative)
+      ) {
+        mismatchedFiles.push(relativePath + ' (symlink or path escape)');
+        continue;
+      }
       const fileInfo = fs.statSync(fullPath);
       if (!fileInfo.isFile() || fileInfo.size !== artifact.size || fileInfo.size > MAX_ARTIFACT_BYTES) {
         mismatchedFiles.push(relativePath + ' (file type or size mismatch)');
