@@ -56,6 +56,10 @@ export class SecurityNodeHook implements NodeHook {
   private async applyDecision(event: SecurityEvent): Promise<void> {
     const decision = evaluateSecurityEvent(event, this.policy);
 
+    if (decision.reportRequired && !this.reporter && this.policy.failClosed) {
+      throw new Error('Security reporting is required but no reporter is configured; action blocked by fail-closed policy.');
+    }
+
     if (decision.reportRequired && this.reporter) {
       try {
         await this.reporter.report(event, decision);
