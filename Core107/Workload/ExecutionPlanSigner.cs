@@ -68,7 +68,9 @@ public static class ExecutionPlanSigner
         {
             case JsonValueKind.Object:
                 writer.WriteStartObject();
-                foreach (var property in element.EnumerateObject().OrderBy(item => item.Name, StringComparer.Ordinal))
+                foreach (var property in element.EnumerateObject()
+                    .Where(item => !string.Equals(item.Name, "signature", StringComparison.Ordinal))
+                    .OrderBy(item => item.Name, StringComparer.Ordinal))
                 {
                     writer.WritePropertyName(property.Name);
                     WriteCanonical(writer, property.Value);
