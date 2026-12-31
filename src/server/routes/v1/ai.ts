@@ -29,8 +29,15 @@ const budget = new BudgetLedger({
 });
 
 function readLimit(name: string, fallback: number): number {
-  const value = Number(process.env[name] ?? fallback);
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const value = Number(raw);
   return Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
+function readPositiveLimit(name: string, fallback: number): number {
+  const value = readLimit(name, fallback);
+  return value > 0 ? value : fallback;
 }
 
 aiRouter.get('/providers', requireAuth, (_req, res) => {
@@ -74,7 +81,7 @@ aiRouter.post('/chat', requireAuth, async (req, res) => {
   const estimatedInputTokens = estimateTokens(input.messages);
   const maxOutputTokens = Math.min(
     input.maxTokens ?? 1024,
-    readLimit('AI_MAX_OUTPUT_TOKENS', 2048),
+    readPositiveLimit('AI_MAX_OUTPUT_TOKENS', 2048),
   );
   // Preflight against the most expensive configured route so failover cannot
   // silently bypass the request budget.
