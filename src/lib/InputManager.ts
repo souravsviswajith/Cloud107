@@ -20,7 +20,7 @@ export class EventBus {
   }
 
   once<T = unknown>(event: string, callback: EventHandler<T>): () => void {
-    let unsubscribe = () => undefined;
+    let unsubscribe: () => void = () => {};
     const wrapped: EventHandler<T> = (data) => {
       unsubscribe();
       callback(data);
