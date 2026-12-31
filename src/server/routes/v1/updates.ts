@@ -27,9 +27,9 @@ router.get('/status', (_req, res, next) => {
             }
           : null,
         updateManager: {
-          mode: 'source-first',
-          verification: 'Ed25519 manifest + SHA-256 artifacts',
-          rollback: 'checkpoint-based fail-closed',
+          mode: 'verification-only',
+          verification: 'Configured Ed25519 manifest + SHA-256 artifact checks',
+          rollback: 'checkpoint path validation; live TypeScript activation disabled',
         },
       },
     });
