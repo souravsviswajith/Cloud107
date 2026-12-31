@@ -32,6 +32,22 @@ services:
       SQL_ADMIN_USER: ${SQL_ADMIN_USER:-postgres}
       SQL_ADMIN_PASSWORD: ${SQL_ADMIN_PASSWORD:?SQL_ADMIN_PASSWORD is required}
 
+  core107-planner:
+    build:
+      context: .
+      dockerfile: Core107/Dockerfile
+    restart: unless-stopped
+    environment:
+      C107_PLANNER_BIND: http://0.0.0.0:5107
+      C107_PLANNER_SHARED_SECRET: ${C107_PLANNER_SHARED_SECRET:?C107_PLANNER_SHARED_SECRET is required}
+    expose:
+      - "5107"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:5107/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   cloud107:
     build:
       context: .
@@ -42,13 +58,23 @@ services:
         condition: service_healthy
       cloud107-migrate:
         condition: service_completed_successfully
+      core107-planner:
+        condition: service_healthy
     environment:
       NODE_ENV: production
       SQL_HOST: postgres
       SQL_USER: ${SQL_USER:-postgres}
       SQL_PASSWORD: ${SQL_PASSWORD:?SQL_PASSWORD is required}
       SQL_DB_NAME: ${SQL_DB_NAME:-cloud107}
-      C107_AUTH_SECRET: ${C107_AUTH_SECRET:?C107_AUTH_SECRET is required}
+      FIREBASE_API_KEY: ${FIREBASE_API_KEY:?FIREBASE_API_KEY is required}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:?FIREBASE_PROJECT_ID is required}
+      FIREBASE_AUTH_DOMAIN: ${FIREBASE_AUTH_DOMAIN:-}
+      FIREBASE_APP_ID: ${FIREBASE_APP_ID:-}
+      FIREBASE_FIRESTORE_DATABASE_ID: ${FIREBASE_FIRESTORE_DATABASE_ID:-}
+      FIREBASE_STORAGE_BUCKET: ${FIREBASE_STORAGE_BUCKET:-}
+      FIREBASE_MESSAGING_SENDER_ID: ${FIREBASE_MESSAGING_SENDER_ID:-}
+      C107_PLANNER_ENDPOINT: http://core107-planner:5107
+      C107_PLANNER_SHARED_SECRET: ${C107_PLANNER_SHARED_SECRET:?C107_PLANNER_SHARED_SECRET is required}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       APP_URL: ${APP_URL:-http://localhost:3000}
     ports:
