@@ -87,6 +87,9 @@ class WebsocketClient:
             data = json.loads(message)
             if not isinstance(data, dict):
                 return
+            if not self.auth.verify_server_message(data):
+                logger.warning("Rejected unsigned or invalidly signed server command")
+                return
             cmd_type = data.get("type")
             payload = data.get("payload", {})
             if not isinstance(payload, dict) or not SecurityValidator.is_valid_command(cmd_type):
