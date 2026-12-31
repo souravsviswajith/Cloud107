@@ -51,7 +51,7 @@ EOF
   printf '[cloud107] Created private .env and generated local database/planner secrets.\n'
 else
   for key in SQL_ADMIN_PASSWORD SQL_PASSWORD FIREBASE_API_KEY FIREBASE_PROJECT_ID C107_PLANNER_SHARED_SECRET; do
-    grep -Eq "^\${key}=.+" .env || fail "Existing .env is missing $key. Review .env and run setup again."
+    grep -Eq "^${key}=.+" .env || fail "Existing .env is missing $key. Review .env and run setup again."
   done
   planner_secret="$(sed -n 's/^C107_PLANNER_SHARED_SECRET=//p' .env | head -n1)"
   [[ "${#planner_secret}" -ge 32 ]] || fail "C107_PLANNER_SHARED_SECRET must contain at least 32 characters."
