@@ -34,7 +34,7 @@ if [[ ! -f .env ]]; then
 fi
 
 SQL_ADMIN_PASSWORD="$(read_env SQL_ADMIN_PASSWORD)"
-[[ "$SQL_ADMIN_PASSWORD" =~ ^[A-Za-z0-9_-]{32,}$ ]] || fail "SQL_ADMIN_PASSWORD must be a non-placeholder secret with at least 32 URL-safe characters."
+[[ "$SQL_ADMIN_PASSWORD" =~ ^[A-Za-z0-9_-]{32,}$ && ! "$SQL_ADMIN_PASSWORD" =~ ^(change-this|replace-with|your_) ]] || fail "SQL_ADMIN_PASSWORD must be a non-placeholder secret with at least 32 URL-safe characters."
 
 FIREBASE_API_KEY="$(read_env FIREBASE_API_KEY)"
 FIREBASE_PROJECT_ID="$(read_env FIREBASE_PROJECT_ID)"
@@ -64,9 +64,9 @@ PLANNER_SECRET="$(read_env C107_PLANNER_SHARED_SECRET)"
 SQL_DB_NAME="$(read_env SQL_DB_NAME)"
 SQL_DB_NAME="${SQL_DB_NAME:-cloud107}"
 [[ "$SQL_DB_NAME" =~ ^[A-Za-z0-9_]{1,63}$ ]] || fail "SQL_DB_NAME must contain only letters, numbers, and underscores."
-if [[ ! "$SQL_MIGRATION_PASSWORD" =~ ^[A-Za-z0-9_-]{32,}$ ]]; then SQL_MIGRATION_PASSWORD="$(new_secret)"; fi
-if [[ ! "$SQL_PASSWORD" =~ ^[A-Za-z0-9_-]{32,}$ || "$SQL_PASSWORD" == "$SQL_ADMIN_PASSWORD" || "$SQL_PASSWORD" == "$SQL_MIGRATION_PASSWORD" ]]; then SQL_PASSWORD="$(new_secret)"; fi
-if [[ ! "$PLANNER_SECRET" =~ ^[A-Za-z0-9_-]{32,}$ || "$PLANNER_SECRET" == "$SQL_ADMIN_PASSWORD" || "$PLANNER_SECRET" == "$SQL_PASSWORD" ]]; then PLANNER_SECRET="$(new_secret)"; fi
+if [[ ! "$SQL_MIGRATION_PASSWORD" =~ ^[A-Za-z0-9_-]{32,}$ || "$SQL_MIGRATION_PASSWORD" =~ ^(change-this|replace-with|your_) ]]; then SQL_MIGRATION_PASSWORD="$(new_secret)"; fi
+if [[ ! "$SQL_PASSWORD" =~ ^[A-Za-z0-9_-]{32,}$ || "$SQL_PASSWORD" =~ ^(change-this|replace-with|your_) || "$SQL_PASSWORD" == "$SQL_ADMIN_PASSWORD" || "$SQL_PASSWORD" == "$SQL_MIGRATION_PASSWORD" ]]; then SQL_PASSWORD="$(new_secret)"; fi
+if [[ ! "$PLANNER_SECRET" =~ ^[A-Za-z0-9_-]{32,}$ || "$PLANNER_SECRET" =~ ^(change-this|replace-with|your_) || "$PLANNER_SECRET" == "$SQL_ADMIN_PASSWORD" || "$PLANNER_SECRET" == "$SQL_PASSWORD" || "$PLANNER_SECRET" == "$SQL_MIGRATION_PASSWORD" ]]; then PLANNER_SECRET="$(new_secret)"; fi
 
 set_env SQL_ADMIN_USER postgres
 set_env SQL_ADMIN_PASSWORD "$SQL_ADMIN_PASSWORD"
