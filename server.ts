@@ -5,13 +5,13 @@ import { createServer as createViteServer } from 'vite';
 import { app } from './src/server/app';
 
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = process.env.C107_BIND_HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
+const HOST = '127.0.0.1';
 
 async function startServer() {
   // Mount Vite middleware for development
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { host: '127.0.0.1', middlewareMode: true, hmr: false },
       appType: 'spa',
     });
     app.use(vite.middlewares);
