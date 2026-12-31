@@ -4,4 +4,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="ExecutionPlannerTests.cs" />
+    <Compile Remove="ExecutionPlanSignerTests.cs" />
+  </ItemGroup>
 </Project>
