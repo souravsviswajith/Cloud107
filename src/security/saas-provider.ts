@@ -9,6 +9,9 @@ export class HttpSaaSProviderReporter implements SaaSProviderReporter {
 
   constructor(endpoint: string, private readonly token: string) {
     this.endpoint = new URL(endpoint);
+    if (this.endpoint.username || this.endpoint.password || this.endpoint.hash) {
+      throw new Error('Security reporting endpoint must not contain credentials or a fragment.');
+    }
     if (
       this.endpoint.protocol !== 'https:' &&
       !(this.endpoint.protocol === 'http:' && this.endpoint.hostname === '127.0.0.1')
