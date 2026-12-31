@@ -109,7 +109,7 @@ The Firebase Web API key and project ID identify the Firebase project; they are 
 **Windows PowerShell** (run from the Cloud107 repository folder):
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\hypercloud-up.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\hypercloud-up.ps1
 ```
 
 **macOS / Linux**:
@@ -127,7 +127,7 @@ The wizard will:
 5. Build and start PostgreSQL, database migrations, the isolated Core107 planner, and Cloud107.
 6. Wait for the API health endpoint and open `http://localhost:3000` when ready.
 
-If `.env` already exists, the wizard validates the required values and does not overwrite it. Correct any reported missing or placeholder values, then run the wizard again.
+If `.env` already exists, the wizard preserves the PostgreSQL administrator password and existing Firebase settings. It adds missing role credentials, rotates missing or weak application/migration/planner secrets, and rewrites the file with restrictive permissions. Back up `.env` before running setup if you maintain custom values.
 
 `C107_AUTH_SECRET` is obsolete and must not be configured. The old unsigned local-token authentication path has been retired. Never share or commit `.env`.
 
