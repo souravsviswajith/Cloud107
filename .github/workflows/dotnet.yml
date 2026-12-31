@@ -23,5 +23,9 @@ jobs:
       run: dotnet restore Core107/Core107.Tests.csproj
     - name: Build
       run: dotnet build Core107/Core107.Tests.csproj --no-restore
-    - name: Test
+    - name: Test Core107 planner
       run: dotnet test Core107/Core107.Tests.csproj --no-build --verbosity normal
+    - name: Restore updater dependencies
+      run: dotnet restore src/Cloud107.CLI/Cloud107.CLI.csproj
+    - name: Build signed updater
+      run: dotnet build src/Cloud107.CLI/Cloud107.CLI.csproj --configuration Release --no-restore
