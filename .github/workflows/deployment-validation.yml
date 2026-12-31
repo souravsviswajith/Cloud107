@@ -13,6 +13,14 @@ on:
       - "src/**"
       - "drizzle/**"
       - ".github/workflows/deployment-validation.yml"
+      - "infra/database/**"
+      - "infra/kubernetes/**"
+      - "scripts/**"
+      - "server.ts"
+      - "vite.config.ts"
+      - "firestore.rules"
+      - "README.md"
+      - "docs/security/**"
   pull_request:
     paths:
       - "Dockerfile"
@@ -23,6 +31,14 @@ on:
       - "src/**"
       - "drizzle/**"
       - ".github/workflows/deployment-validation.yml"
+      - "infra/database/**"
+      - "infra/kubernetes/**"
+      - "scripts/**"
+      - "server.ts"
+      - "vite.config.ts"
+      - "firestore.rules"
+      - "README.md"
+      - "docs/security/**"
 
 jobs:
   image:
