@@ -31,7 +31,9 @@ export async function ensureArtifact(
     throw new Error(`Node ${node.id} does not expose an artifact root`);
   }
 
-  const root = await realpath(node.artifactRoot);
+  const requestedRoot = resolve(node.artifactRoot);
+  await mkdir(requestedRoot, { recursive: true });
+  const root = await realpath(requestedRoot);
   const target = resolveContainedPath(root, artifact.path);
 
   try {
@@ -64,6 +66,15 @@ export async function ensureArtifact(
   }
 
   await mkdir(dirname(target), { recursive: true });
+  const realParent = await realpath(dirname(target));
+  const parentRelativePath = relative(root, realParent);
+  if (
+    parentRelativePath === '..' ||
+    parentRelativePath.startsWith(`..${sep}`) ||
+    isAbsolute(parentRelativePath)
+  ) {
+    throw new Error('Artifact parent directory resolves outside node artifact root');
+  }
   const data = await store.get(artifact);
   const temporaryPath = `${target}.tmp-${process.pid}-${randomUUID()}`;
   try {
