@@ -15,7 +15,8 @@ The current local deployment uses Docker Compose. Other delivery targets are lis
 <tr>
 <td align="center"><strong>POSTGRESQL</strong><br><sub>(PostgreSQL 15 · SQL · Drizzle)</sub></td>
 <td align="center"><strong>MIGRATION</strong><br><sub>(Node.js · npm · Drizzle migrations)</sub></td>
-<td align="center"><strong>CLOUD107</strong><br><sub>(Node.js 22 · TypeScript · Express · HTTP/JSON · RFC 9110)</sub></td>
+<td align="center"><strong>CORE107 PLANNER</strong><br><sub>(.NET 8 · authenticated internal HTTP)</sub></td>
+<td align="center"><strong>CLOUD107</strong><br><sub>(Node.js 22 · TypeScript · Express · Firebase Auth)</sub></td>
 </tr>
 <tr>
 <td colspan="3" align="center">↓</td>
@@ -55,7 +56,7 @@ Docker Compose
 cp .env.example .env
 ```
 
-Set the required values:
+Set the required values in the local .env file:
 
 ```env
 SQL_ADMIN_USER
@@ -64,11 +65,14 @@ SQL_DB_NAME
 SQL_HOST
 SQL_USER
 SQL_PASSWORD
-C107_AUTH_SECRET
+FIREBASE_API_KEY
+FIREBASE_PROJECT_ID
+C107_PLANNER_SHARED_SECRET
+C107_PLANNER_ENDPOINT=http://core107-planner:5107
 APP_URL
 ```
 
-**Note:** Use the values required by the current Compose configuration. Do not commit local secrets.
+Firebase Google sign-in must be enabled and Firestore configured in the selected Firebase project. The planner shared secret must contain at least 32 random bytes. C107_AUTH_SECRET is retired; do not configure it. Do not commit local secrets.
 
 **Reference:** [Docker Compose environment variables](https://docs.docker.com/compose/how-tos/environment-variables/)
 
@@ -78,9 +82,8 @@ APP_URL
 docker compose up -d
         │
         ├── PostgreSQL
-        │
         ├── migration
-        │
+        ├── Core107 planner (private network)
         └── Cloud107 :3000
 ```
 
@@ -90,7 +93,7 @@ docker compose up -d
 docker compose up -d
 ```
 
-**Note:** PostgreSQL starts first. The migration service waits for database health, then Cloud107 starts after the migration completes successfully.
+**Note:** PostgreSQL starts first. The migration service waits for database health. The Core107 planner starts on an isolated internal network with shared-secret authentication. Cloud107 starts after migrations and planner health checks succeed.
 
 **Expected result:** The Cloud107 container is running on port `3000`.
 
@@ -149,22 +152,21 @@ docker compose down
 ### 6. Build the application image
 
 ```text
-node:22-alpine
+Node.js 22 build stage
       │
       ▼
-npm ci
+npm ci / npm run build
       │
       ▼
-npm run build
+Cloud107 image → non-root node runtime
+
+.NET 8 SDK build stage
       │
       ▼
-Cloud107 image
+dotnet publish Core107
       │
       ▼
-node:22-alpine runtime
-      │
-      ▼
-non-root node user
+Core107 image → non-root app runtime
 ```
 
 **Commands**
@@ -174,7 +176,7 @@ docker compose build
 docker compose up -d
 ```
 
-**Note:** The Dockerfile uses separate build and runtime stages. The runtime image runs the application as the non-root `node` user.
+**Note:** Cloud107 and Core107 use separate multi-stage Dockerfiles. The Node.js image runs as the non-root node user; the .NET planner image runs as the non-root app UID.
 
 **Expected result:** A production Cloud107 image is built and can be started through Compose.
 
@@ -221,7 +223,8 @@ docker compose ps
 
 | Layer | Current technology | Role |
 |---|---|---|
-| Application | Node.js 22, TypeScript, Express | Cloud107 server |
+| Application | Node.js 22, TypeScript, Express, Firebase Auth | Cloud107 API |
+| Planner | .NET 8, ASP.NET Core | Internal authenticated planning service |
 | Database | PostgreSQL 15, SQL, Drizzle | Persistent state |
 | Migration | Node.js / npm | Schema migration |
 | Container | Docker / Compose | Local deployment topology |
