@@ -141,6 +141,48 @@ export function WorkspaceShell() {
             </motion.div>
           )}
 
+          {activeMode === 'desktop' && !activeVm && (
+            <motion.div
+              key="desktop-empty"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="flex min-h-screen items-center justify-center p-6"
+            >
+              <div className="max-w-md text-center">
+                <Monitor size={32} className="mx-auto mb-4 text-neutral-500" />
+                <h1 className="text-xl font-semibold text-white">No active workspace</h1>
+                <p className="mt-2 text-sm text-neutral-400">
+                  Select a workspace from Overview before opening Desktop Mode.
+                </p>
+                <GlassButton className="mt-6" onClick={handleCloseSession}>
+                  Return to Overview
+                </GlassButton>
+              </div>
+            </motion.div>
+          )}
+
+          {activeMode === 'application' && !activeVm && (
+            <motion.div
+              key="application-empty"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="flex min-h-screen items-center justify-center p-6"
+            >
+              <div className="max-w-md text-center">
+                <Terminal size={32} className="mx-auto mb-4 text-neutral-500" />
+                <h1 className="text-xl font-semibold text-white">No active workspace</h1>
+                <p className="mt-2 text-sm text-neutral-400">
+                  Select a workspace from Overview before opening the Application Library.
+                </p>
+                <GlassButton className="mt-6" onClick={handleCloseSession}>
+                  Return to Overview
+                </GlassButton>
+              </div>
+            </motion.div>
+          )}
+
           {activeMode === 'desktop' && activeVm && (
             <motion.div
               key="desktop"
