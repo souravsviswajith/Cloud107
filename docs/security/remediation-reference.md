@@ -76,7 +76,7 @@ A server-side WebSocket control endpoint, full agent identity issuance/revocatio
 ## Explicit operational limitations
 
 - Firebase ID-token verification in this branch is a self-hosted RS256 verifier using Google Secure Token certificates. It does not check token revocation or disabled-user status. Use Firebase Admin SDK verification with revocation checking when a secure server identity is available.
-- The Python desktop-agent and workspace-runtime clients fail closed when credentials or secure transport are missing. The corresponding authenticated server-side WebSocket endpoint and agent-token issuance/revocation service are not implemented in this repository; keep remote agent control disabled until that integration is delivered and tested.
+- The Python desktop-agent and workspace-runtime clients fail closed when credentials or secure transport are missing. The corresponding authenticated server-side WebSocket endpoint and agent-token issuance/revocation service are not implemented in this repository; keep remote agent control disabled until that integration is delivered and tested. Node inventory/registration, node-targeted workload inspection/log retrieval, deployment, and capability invocation therefore return HTTP 501. Planning does not imply remote execution.
 - The in-memory API rate limiter and AI budget ledger protect a single Node process only. Horizontal scaling requires shared enforcement.
 - Kubernetes manifests are not production-certified; cluster-specific image digests, ingress TLS, secret encryption, backup/restore, CNI policy enforcement, and rollout/rollback tests remain mandatory.
 
