@@ -6,7 +6,7 @@ function New-Cloud107Secret {
     $bytes = New-Object byte[] 32
     $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
     try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
-    return [Convert]::ToHexString($bytes).ToLowerInvariant()
+    return [BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant()
 }
 
 function Protect-EnvFile([string]$Path) {
@@ -14,7 +14,7 @@ function Protect-EnvFile([string]$Path) {
     $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
     $acl = Get-Acl -LiteralPath $Path
     $acl.SetAccessRuleProtection($true, $false)
-    $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+    $rule = [System.Security.AccessControl.FileSystemAccessRule]::new(
         $identity,
         [System.Security.AccessControl.FileSystemRights]::FullControl,
         [System.Security.AccessControl.AccessControlType]::Allow
@@ -89,6 +89,7 @@ try {
         if ($plannerMatch.Groups[1].Value.Trim().Length -lt 32) {
             throw "C107_PLANNER_SHARED_SECRET must contain at least 32 characters."
         }
+        Protect-EnvFile -Path $envPath
     }
 
     Write-Host "Validating Docker Compose configuration..."
