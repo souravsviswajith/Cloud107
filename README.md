@@ -439,10 +439,10 @@ These commands run the configured lint, test, and production build tasks. A succ
 | API | TypeScript | Node.js 24 · Express 4 | HTTP / JSON |
 | Validation | TypeScript | Zod | API validation |
 | Database | SQL | PostgreSQL 15 · Drizzle | SQL |
-| Core / planner | C# | .NET 8 | Authenticated internal planning service |
-| Update engine | C# | .NET 8 · NSec.Cryptography | Ed25519 manifest verification |
+| Core / planner | C# | .NET 10 LTS | Authenticated internal planning service |
+| Update engine | C# | .NET 10 LTS · NSec.Cryptography | Ed25519 manifest verification |
 | CLI | TypeScript | Node.js | Terminal / API |
-| Updates | C# · TypeScript | .NET 8 · Node.js | SHA-256 · Ed25519 (NSec.Cryptography) |
+| Updates | C# · TypeScript | .NET 10 LTS · Node.js | SHA-256 · Ed25519 (NSec.Cryptography) |
 | Containers | — | Docker Engine / Compose | OCI containers |
 | Orchestration | — | Kubernetes | Container orchestration; current or planned by subsystem |
 
