@@ -19,8 +19,8 @@ set_env() {
     { print }
     END { if (!found) print key "=" value }
   ' .env > "$tmp"
-  cat "$tmp" > .env
-  rm -f "$tmp"
+  chmod 600 "$tmp"
+  mv "$tmp" .env
 }
 
 command -v docker >/dev/null 2>&1 || fail "Docker is not installed. Install Docker Engine/Desktop and run setup again."
@@ -34,7 +34,7 @@ if [[ ! -f .env ]]; then
 fi
 
 SQL_ADMIN_PASSWORD="$(read_env SQL_ADMIN_PASSWORD)"
-[[ -n "$SQL_ADMIN_PASSWORD" ]] || fail "SQL_ADMIN_PASSWORD is missing. For an existing database, set its current admin password in .env. For a fresh install, delete the empty .env and rerun setup."
+[[ "$SQL_ADMIN_PASSWORD" =~ ^[A-Za-z0-9_-]{32,}$ ]] || fail "SQL_ADMIN_PASSWORD must be a non-placeholder secret with at least 32 URL-safe characters."
 
 FIREBASE_API_KEY="$(read_env FIREBASE_API_KEY)"
 FIREBASE_PROJECT_ID="$(read_env FIREBASE_PROJECT_ID)"
@@ -61,16 +61,17 @@ SQL_MIGRATION_PASSWORD="$(read_env SQL_MIGRATION_PASSWORD)"
 SQL_PASSWORD="$(read_env SQL_PASSWORD)"
 PLANNER_SECRET="$(read_env C107_PLANNER_SHARED_SECRET)"
 
-if [[ -z "$SQL_MIGRATION_PASSWORD" || "$SQL_MIGRATION_PASSWORD" =~ ^(change-this|replace-with|your_) ]]; then SQL_MIGRATION_PASSWORD="$(new_secret)"; fi
-if [[ -z "$SQL_PASSWORD" || "$SQL_PASSWORD" == "$SQL_ADMIN_PASSWORD" || "$SQL_PASSWORD" =~ ^(change-this|replace-with|your_) ]]; then SQL_PASSWORD="$(new_secret)"; fi
-planner_bytes="$(printf '%s' "$PLANNER_SECRET" | wc -c | tr -d ' ')"
-if [[ "$planner_bytes" -lt 32 || "$PLANNER_SECRET" =~ ^(change-this|replace-with|your_) ]]; then PLANNER_SECRET="$(new_secret)"; fi
+SQL_DB_NAME="$(read_env SQL_DB_NAME)"
+SQL_DB_NAME="${SQL_DB_NAME:-cloud107}"
+[[ "$SQL_DB_NAME" =~ ^[A-Za-z0-9_]{1,63}$ ]] || fail "SQL_DB_NAME must contain only letters, numbers, and underscores."
+if [[ ! "$SQL_MIGRATION_PASSWORD" =~ ^[A-Za-z0-9_-]{32,}$ ]]; then SQL_MIGRATION_PASSWORD="$(new_secret)"; fi
+if [[ ! "$SQL_PASSWORD" =~ ^[A-Za-z0-9_-]{32,}$ || "$SQL_PASSWORD" == "$SQL_ADMIN_PASSWORD" || "$SQL_PASSWORD" == "$SQL_MIGRATION_PASSWORD" ]]; then SQL_PASSWORD="$(new_secret)"; fi
+if [[ ! "$PLANNER_SECRET" =~ ^[A-Za-z0-9_-]{32,}$ || "$PLANNER_SECRET" == "$SQL_ADMIN_PASSWORD" || "$PLANNER_SECRET" == "$SQL_PASSWORD" ]]; then PLANNER_SECRET="$(new_secret)"; fi
 
 set_env SQL_ADMIN_USER postgres
 set_env SQL_ADMIN_PASSWORD "$SQL_ADMIN_PASSWORD"
 set_env SQL_MIGRATION_PASSWORD "$SQL_MIGRATION_PASSWORD"
-set_env SQL_DB_NAME "$(read_env SQL_DB_NAME)"
-[[ -n "$(read_env SQL_DB_NAME)" ]] || set_env SQL_DB_NAME cloud107
+set_env SQL_DB_NAME "$SQL_DB_NAME"
 set_env SQL_USER cloud107_app
 set_env SQL_HOST postgres
 set_env SQL_PASSWORD "$SQL_PASSWORD"
@@ -79,8 +80,10 @@ set_env FIREBASE_PROJECT_ID "$FIREBASE_PROJECT_ID"
 set_env FIREBASE_AUTH_DOMAIN "$FIREBASE_AUTH_DOMAIN"
 set_env C107_PLANNER_SHARED_SECRET "$PLANNER_SECRET"
 set_env C107_PLANNER_ENDPOINT http://core107-planner:5107
-set_env APP_URL http://localhost:3000
-[[ -n "$(read_env C107_ALLOWED_ORIGINS)" ]] || set_env C107_ALLOWED_ORIGINS http://localhost:3000
+APP_URL="$(read_env APP_URL)"
+APP_URL="${APP_URL:-http://localhost:3000}"
+set_env APP_URL "$APP_URL"
+[[ -n "$(read_env C107_ALLOWED_ORIGINS)" ]] || set_env C107_ALLOWED_ORIGINS "$APP_URL"
 chmod 600 .env
 
 docker compose config --quiet || fail "Docker Compose configuration is invalid. Review .env and docker-compose.yml."
