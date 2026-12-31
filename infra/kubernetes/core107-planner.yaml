@@ -12,6 +12,7 @@ spec:
       labels:
         app: core107-planner
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: planner
           image: cloud107-core107-planner:1.0.7
@@ -22,6 +23,7 @@ spec:
           securityContext:
             runAsNonRoot: true
             runAsUser: 1654
+            runAsGroup: 1654
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
@@ -86,6 +88,7 @@ spec:
       app: core107-planner
   policyTypes:
     - Ingress
+    - Egress
   ingress:
     - from:
         - podSelector:
@@ -94,3 +97,4 @@ spec:
       ports:
         - protocol: TCP
           port: 5107
+  egress: []
