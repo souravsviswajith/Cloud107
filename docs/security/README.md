@@ -65,7 +65,7 @@ HTTP middleware
 API routes
 ```
 
-Cloud107 accepts an incoming `X-Correlation-ID` when supplied and otherwise generates one.
+Cloud107 accepts an incoming `X-Correlation-ID` only when it matches a bounded safe character set; invalid values are replaced with a generated ID. It generates a separate request ID for each request.
 
 Responses include:
 
@@ -109,9 +109,7 @@ The API application currently applies:
 - JSON request parsing
 - centralized error handling
 
-Helmet's Content Security Policy is currently disabled because the development setup uses Vite middleware.
-
-**Note:** The disabled CSP setting is an implementation detail that must not be documented as an active CSP control.
+Production responses use an explicit Content Security Policy. The Vite development server is restricted to loopback, HMR is disabled, and host validation uses exact hostnames. The API server also binds to loopback by default; remote access should be provided by an explicitly configured reverse proxy or tunnel, not by exposing the Vite development server.
 
 **Reference:** [Helmet](https://helmetjs.github.io/) · [Express](https://expressjs.com/en/guide/using-middleware.html) · [CORS — MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS)
 
