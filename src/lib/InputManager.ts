@@ -1,16 +1,54 @@
-// Simulated Event Bus for frontend-backend communication
-export class EventBus {
-  private listeners: Record<string, ((data: unknown) => void)[]> = {};
+export type EventHandler<T = unknown> = (data: T) => void;
 
-  on(event: string, callback: (data: unknown) => void) {
-    if (!this.listeners[event]) this.listeners[event] = [];
-    this.listeners[event].push(callback);
+// In-process event bus. Map/Set avoid prototype-key collisions and allow
+// deterministic unsubscription when views or managers are disposed.
+export class EventBus {
+  private readonly listeners = new Map<string, Set<EventHandler>>();
+
+  on<T = unknown>(event: string, callback: EventHandler<T>): () => void {
+    if (!event || event.length > 128 || typeof callback !== 'function') {
+      throw new TypeError('Invalid event subscription.');
+    }
+    let eventListeners = this.listeners.get(event);
+    if (!eventListeners) {
+      eventListeners = new Set<EventHandler>();
+      this.listeners.set(event, eventListeners);
+    }
+    eventListeners.add(callback as EventHandler);
+
+    return () => this.off(event, callback);
   }
 
-  emit(event: string, data?: unknown) {
-    if (this.listeners[event]) {
-      this.listeners[event].forEach((cb) => cb(data));
-    }
+  once<T = unknown>(event: string, callback: EventHandler<T>): () => void {
+    let unsubscribe: () => void = () => {};
+    const wrapped: EventHandler<T> = (data) => {
+      unsubscribe();
+      callback(data);
+    };
+    unsubscribe = this.on(event, wrapped);
+    return unsubscribe;
+  }
+
+  off<T = unknown>(event: string, callback: EventHandler<T>): void {
+    const eventListeners = this.listeners.get(event);
+    if (!eventListeners) return;
+    eventListeners.delete(callback as EventHandler);
+    if (eventListeners.size === 0) this.listeners.delete(event);
+  }
+
+  emit(event: string, data?: unknown): void {
+    const eventListeners = this.listeners.get(event);
+    if (!eventListeners) return;
+    for (const callback of [...eventListeners]) callback(data);
+  }
+
+  listenerCount(event: string): number {
+    return this.listeners.get(event)?.size ?? 0;
+  }
+
+  clear(event?: string): void {
+    if (event === undefined) this.listeners.clear();
+    else this.listeners.delete(event);
   }
 }
 
@@ -57,37 +95,16 @@ export class InputManager {
 
   public handleFocusLoss() {
     this.isCapturing = false;
-
-    // Release all pressed keyboard keys
     this.pressedKeys.clear();
-
-    // Release all pressed mouse buttons
     this.pressedMouseButtons.clear();
-
-    // Reset modifier key state
     this.modifiers = { ctrl: false, shift: false, alt: false, meta: false };
-
-    // Clear pending input queues
     this.inputQueue = [];
-
-    // Notify the backend if an input-reset message exists
     this.eventBus.emit('input-reset', { reason: 'focus-loss' });
-    console.log(
-      '[InputManager] Focus lost: Released inputs, reset modifiers, cleared queues, notified backend.',
-    );
   }
 
   public handleFocusRegain() {
-    // Resume input capture
     this.isCapturing = true;
-    console.log('[InputManager] Focus regained: Resumed input capture.');
-
-    // Restore pointer lock if used
-    if (this.pointerLocked) {
-      console.log('[InputManager] Restoring pointer lock...');
-      // Logic to actually requestPointerLock on the canvas would go here
-      this.eventBus.emit('pointer-lock-restore');
-    }
+    if (this.pointerLocked) this.eventBus.emit('pointer-lock-restore');
   }
 
   public isInputCapturing() {

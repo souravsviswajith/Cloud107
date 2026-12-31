@@ -22,8 +22,8 @@ variable "packer_source_cidr" {
   description = "Public IPv4 CIDR of the Packer builder host, for example 203.0.113.10/32."
 
   validation {
-    condition     = can(cidrhost(var.packer_source_cidr, 0))
-    error_message = "packer_source_cidr must be a valid IP CIDR."
+    condition     = can(cidrnetmask(var.packer_source_cidr)) && tonumber(split("/", var.packer_source_cidr)[1]) >= 24
+    error_message = "packer_source_cidr must be a valid IPv4 CIDR with a prefix length of /24 or narrower."
   }
 }
 

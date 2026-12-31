@@ -23,8 +23,8 @@ variable "streaming_ingress_cidr" {
   description = "Trusted client or relay CIDR allowed to reach the streaming UDP ports."
 
   validation {
-    condition     = can(cidrhost(var.streaming_ingress_cidr, 0)) && var.streaming_ingress_cidr != "0.0.0.0/0"
-    error_message = "streaming_ingress_cidr must be a valid, non-publicly-open CIDR; 0.0.0.0/0 is not allowed."
+    condition     = can(cidrnetmask(var.streaming_ingress_cidr)) && tonumber(split("/", var.streaming_ingress_cidr)[1]) >= 16
+    error_message = "streaming_ingress_cidr must be a valid IPv4 CIDR with a prefix length of /16 or narrower; broad public ranges are not allowed."
   }
 }
 

@@ -10,7 +10,7 @@ This page documents the API boundary currently present in the repository.
 
 <table>
 <tr>
-<td colspan="3" align="center"><strong>CLOUD107 API</strong><br><sub>(Node.js 22 · TypeScript · Express 4 · HTTP/JSON · RFC 9110)</sub></td>
+<td colspan="3" align="center"><strong>CLOUD107 API</strong><br><sub>(Node.js 24 · TypeScript · Express 4 · HTTP/JSON · RFC 9110)</sub></td>
 </tr>
 <tr>
 <td align="center"><strong>WEB WORKSPACE</strong><br><sub>(React · TypeScript · Vite)</sub></td>

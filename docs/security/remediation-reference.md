@@ -33,12 +33,12 @@ This document maps Cloud107 controls to the language, framework, SDK, and platfo
 
 | Stack | Implementation reference | Official documentation |
 |---|---|---|
-| .NET 8 / ASP.NET Core | Loopback-first planner host, authenticated middleware, health endpoint | [ASP.NET Core middleware](https://learn.microsoft.com/aspnet/core/fundamentals/middleware/), [.NET 8](https://learn.microsoft.com/dotnet/core/whats-new/dotnet-8/overview) |
+| .NET 10 LTS / ASP.NET Core | Loopback-first planner host, authenticated middleware, health endpoint | [ASP.NET Core middleware](https://learn.microsoft.com/aspnet/core/fundamentals/middleware/), [.NET 10 LTS](https://learn.microsoft.com/dotnet/core/whats-new/dotnet-10/overview) |
 | NSec.Cryptography | Ed25519 verification over canonical manifest bytes | [NSec installation](https://nsec.rocks/docs/install), [NSec API](https://nsec.rocks/docs/api/) |
 | .NET cryptography | Fixed-time signature comparison and cryptographic exception handling | [Cryptographic signatures in .NET](https://learn.microsoft.com/dotnet/standard/security/cryptographic-signatures) |
 | .NET filesystem | Contained staging paths and same-volume directory activation | [System.IO](https://learn.microsoft.com/dotnet/api/system.io) |
 
-The updater project targets .NET 8 and uses NSec.Cryptography 25.4.0, the package line compatible with .NET 8. The default public key is intentionally empty: update verification fails unless a valid Ed25519 SubjectPublicKeyInfo public key and matching key ID are configured. No placeholder key is trusted.
+The updater project targets .NET 10 LTS and uses NSec.Cryptography 25.4.0, the package line compatible with .NET 10 LTS. The default public key is intentionally empty: update verification fails unless a valid Ed25519 SubjectPublicKeyInfo public key and matching key ID are configured. No placeholder key is trusted.
 
 Required updater configuration:
 
@@ -76,6 +76,35 @@ A server-side WebSocket control endpoint, full agent identity issuance/revocatio
 ## Explicit operational limitations
 
 - Firebase ID-token verification in this branch is a self-hosted RS256 verifier using Google Secure Token certificates. It does not check token revocation or disabled-user status. Use Firebase Admin SDK verification with revocation checking when a secure server identity is available.
-- The Python desktop-agent and workspace-runtime clients fail closed when credentials or secure transport are missing. The corresponding authenticated server-side WebSocket endpoint and agent-token issuance/revocation service are not implemented in this repository; keep remote agent control disabled until that integration is delivered and tested.
+- The Python desktop-agent and workspace-runtime clients fail closed when credentials or secure transport are missing. The corresponding authenticated server-side WebSocket endpoint and agent-token issuance/revocation service are not implemented in this repository; keep remote agent control disabled until that integration is delivered and tested. Node inventory/registration, node-targeted workload inspection/log retrieval, deployment, and capability invocation therefore return HTTP 501. Planning does not imply remote execution.
 - The in-memory API rate limiter and AI budget ledger protect a single Node process only. Horizontal scaling requires shared enforcement.
 - Kubernetes manifests are not production-certified; cluster-specific image digests, ingress TLS, secret encryption, backup/restore, CNI policy enforcement, and rollout/rollback tests remain mandatory.
+
+
+## Cloud provider and streaming SDK references
+
+The following are the official implementation references for future provider adapters and remote graphics/data-plane work. They are **reference targets, not claims that these provider integrations are implemented in this repository**.
+
+| Provider / subsystem | SDK or specification | Engineering use |
+|---|---|---|
+| AWS | [AWS SDK for JavaScript v3](https://docs.aws.amazon.com/sdk-for-javascript/v3/developer-guide/welcome.html), [Boto3](https://boto3.amazonaws.com/v1/documentation/api/latest/index.html), [AWS STS](https://docs.aws.amazon.com/STS/latest/APIReference/welcome.html) | Short-lived role credentials, resource provisioning, signed API requests, least-privilege IAM |
+| Microsoft Azure | [Azure SDK for JavaScript](https://learn.microsoft.com/azure/developer/javascript/core/overview), [.NET Azure SDK](https://learn.microsoft.com/dotnet/azure/), [Azure Identity](https://learn.microsoft.com/dotnet/api/overview/azure/identity-readme) | Managed identity/workload identity, scoped resource clients, subscription and region boundaries |
+| Google Cloud | [Node.js client libraries](https://cloud.google.com/nodejs/docs/reference), [Python client libraries](https://cloud.google.com/python/docs/reference), [.NET client libraries](https://cloud.google.com/dotnet/docs/reference), [Application Default Credentials](https://cloud.google.com/docs/authentication/application-default-credentials) | ADC/workload identity, IAM-scoped service access, project and region isolation |
+| Oracle Cloud Infrastructure | [OCI JavaScript SDK](https://docs.oracle.com/en-us/iaas/Content/API/SDKDocs/SDKforJavaScript.htm), [OCI Python SDK](https://docs.oracle.com/en-us/iaas/Content/API/SDKDocs/pythonsdk.htm), [OCI .NET SDK](https://docs.oracle.com/en-us/iaas/Content/API/SDKDocs/dotnetsdk.htm) | Resource clients, instance/resource principals, compartment and policy boundaries |
+| Dell infrastructure | [Dell Developer Portal](https://developer.dell.com/), [DMTF Redfish](https://redfish.dmtf.org/) | Hardware inventory and management APIs; use Redfish schemas and authenticated HTTPS sessions |
+| WebRTC streaming | [W3C WebRTC](https://www.w3.org/TR/webrtc/), [MDN WebRTC API](https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API) | Encrypted media transport, ICE/STUN/TURN negotiation, adaptive streaming |
+| WebSocket control | [RFC 6455](https://www.rfc-editor.org/rfc/rfc6455), [MDN WebSocket API](https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API) | Authenticated control channels, bounded frames, origin checks, heartbeat and reconnect policy |
+
+### Provider adapter security rules
+
+1. Never ask normal users to paste long-lived cloud account keys into the browser. Prefer workload identity, managed identity, instance principals, or short-lived STS credentials.
+2. Scope credentials to one provider account/project/subscription/compartment and the minimum resource actions required.
+3. Keep provider credentials in the control plane or a dedicated secret store; never pass them into user workloads or desktop agents.
+4. Enforce provider, region, account, resource-type, and network allowlists before provisioning.
+5. Treat provider API responses, VM metadata, image references, and resource identifiers as untrusted input.
+6. Record provisioning, credential issuance, resource deletion, and policy changes with a correlation ID and immutable audit metadata.
+7. Keep provider-specific logic behind adapters; the Cloud107 scheduling model must not assume a single provider's resource schema.
+8. Do not claim GPU scheduling, graphics streaming, or workload isolation until the provider adapter and data-plane implementation have integration and abuse-case tests.
+
+
+**Runtime support decision:** .NET 8 reached end of support on November 10, 2026. Core107 and the C# updater now target .NET 10 LTS; keep the SDK/runtime images and CI on current 10.0 servicing releases. Microsoft lists .NET 10 LTS support through November 14, 2028. See the [official .NET support policy](https://dotnet.microsoft.com/en-us/platform/support/policy) and [Microsoft's .NET 8/9 end-of-support announcement](https://devblogs.microsoft.com/dotnet/dotnet-8-9-end-of-support/).

@@ -19,7 +19,7 @@ Cloud107 execution state remains separate from the application's `executions` ta
 
 The build produces one Linux executable at `dist/reference-service`.
 
-It uses Node.js 22's single-executable application preparation flow with a bundled CommonJS service and `postject` injection.
+It uses Node.js 24's single-executable application preparation flow with a bundled CommonJS service and `postject` injection.
 
 ```bash
 npm ci

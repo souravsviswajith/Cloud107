@@ -48,15 +48,16 @@ test('parseGmailHeaders extracts subject, from, and date case-insensitively', ()
   });
 });
 
-test('getPickerOrigin prefers top-level ancestorOrigins in iframes', () => {
+test('getPickerOrigin always uses the application origin, not an ancestor frame', () => {
   assert.equal(
     getPickerOrigin({
       origin: 'https://inner.example.com',
-      ancestorOrigins: { length: 2, 0: 'https://mid.example.com', 1: 'https://aistudio.google.com' },
+      ancestorOrigins: { length: 2, 0: 'https://mid.example.com', 1: 'https://attacker.example' },
     }),
-    'https://aistudio.google.com',
+    'https://inner.example.com',
   );
   assert.equal(getPickerOrigin({ origin: 'http://localhost:3000' }), 'http://localhost:3000');
+  assert.throws(() => getPickerOrigin({ origin: 'javascript:alert(1)' }));
 });
 
 test('parseCsvGrid and stringifyCsvGrid roundtrip sheet cell grids', () => {

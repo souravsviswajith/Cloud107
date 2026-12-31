@@ -41,13 +41,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setProjectId(state.projectId);
       setFirestoreDatabaseId(state.firestoreDatabaseId);
       setFirebaseError(state.error);
-      setLoading(false);
+      if (state.ready) setLoading(false);
+
       if (state.user) {
         void ensureUserProfile(state.user).catch((err) => {
           setSignInError(err instanceof Error ? err.message : 'Failed to sync operator profile.');
         });
       }
     });
+
     return () => unsubscribe();
   }, []);
 
@@ -55,7 +57,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSignInBusy(true);
     setSignInError(null);
     try {
-      return await signInWithGoogle();
+      const user = await signInWithGoogle();
+      return user;
     } catch (error) {
       setSignInError(error instanceof Error ? error.message : 'Google sign-in failed.');
       return null;
@@ -102,6 +105,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 export function useFirebaseAuth() {
   const ctx = useContext(FirebaseAuthContext);
-  if (!ctx) throw new Error('useFirebaseAuth must be used within an AuthProvider');
+  if (!ctx) {
+    throw new Error('useFirebaseAuth must be used within an AuthProvider');
+  }
   return ctx;
 }
