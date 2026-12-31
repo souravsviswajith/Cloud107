@@ -18,6 +18,7 @@ services:
 
   cloud107-db-bootstrap:
     image: postgres:15-alpine
+    user: "70:70"
     restart: "no"
     depends_on:
       postgres:
