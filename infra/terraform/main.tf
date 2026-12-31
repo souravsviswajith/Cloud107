@@ -20,6 +20,11 @@ variable "streaming_ingress_cidr" {
 variable "streaming_udp_from_port" {
   type    = number
   default = 50000
+
+  validation {
+    condition     = var.streaming_udp_from_port >= 1 && var.streaming_udp_from_port <= 65535
+    error_message = "streaming_udp_from_port must be between 1 and 65535."
+  }
 }
 
 variable "streaming_udp_to_port" {
@@ -27,8 +32,8 @@ variable "streaming_udp_to_port" {
   default = 50100
 
   validation {
-    condition     = var.streaming_udp_to_port >= var.streaming_udp_from_port && (var.streaming_udp_to_port - var.streaming_udp_from_port) <= 1000
-    error_message = "The streaming UDP range must be ordered and contain no more than 1001 ports."
+    condition     = var.streaming_udp_to_port >= var.streaming_udp_from_port && var.streaming_udp_to_port <= 65535 && (var.streaming_udp_to_port - var.streaming_udp_from_port) <= 1000
+    error_message = "The streaming UDP range must be ordered, remain within 1-65535, and contain no more than 1001 ports."
   }
 }
 
@@ -123,14 +128,6 @@ resource "aws_security_group" "vm_sg" {
     to_port     = 53
     protocol    = "tcp"
     cidr_blocks = [aws_vpc.cloud_workspace_vpc.cidr_block]
-  }
-
-  egress {
-    description = "AWS Time Sync Service"
-    from_port   = 123
-    to_port     = 123
-    protocol    = "udp"
-    cidr_blocks = ["169.254.169.123/32"]
   }
 
   tags = {
