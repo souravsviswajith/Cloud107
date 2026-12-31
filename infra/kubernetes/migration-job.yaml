@@ -4,15 +4,31 @@ metadata:
   name: cloud107-migrate
 spec:
   backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
   template:
     metadata:
       labels:
         app: cloud107-migrate
     spec:
       restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       initContainers:
         - name: wait-for-postgres
           image: postgres:15-alpine
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           env:
             - name: PGPASSWORD
               valueFrom:
@@ -23,24 +39,87 @@ spec:
             - sh
             - -c
             - until pg_isready -h postgres -U postgres -d cloud107; do sleep 2; done
+        - name: bootstrap-database-roles
+          image: postgres:15-alpine
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cloud107-secrets
+                  key: SQL_ADMIN_PASSWORD
+            - name: SQL_ADMIN_USER
+              value: postgres
+            - name: SQL_DB_NAME
+              value: cloud107
+            - name: SQL_MIGRATION_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cloud107-secrets
+                  key: SQL_MIGRATION_PASSWORD
+            - name: SQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cloud107-secrets
+                  key: SQL_PASSWORD
+          command:
+            - sh
+            - -c
+            - >-
+              psql -h postgres -U "$SQL_ADMIN_USER" -d "$SQL_DB_NAME"
+              -v ON_ERROR_STOP=1
+              -v database_name="$SQL_DB_NAME"
+              -v migration_password="$SQL_MIGRATION_PASSWORD"
+              -v app_password="$SQL_PASSWORD"
+              -f /bootstrap/bootstrap-roles.sql
+          volumeMounts:
+            - name: db-bootstrap
+              mountPath: /bootstrap
+              readOnly: true
       containers:
         - name: migrate
           image: cloud107:1.0.7
-          command:
-            - npm
-            - run
-            - db:migrate
+          imagePullPolicy: IfNotPresent
+          command: ["npm", "run", "db:migrate"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
           env:
             - name: NODE_ENV
               value: production
             - name: SQL_HOST
               value: postgres
             - name: SQL_USER
-              value: postgres
+              value: cloud107_migrator
             - name: SQL_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: cloud107-secrets
-                  key: SQL_ADMIN_PASSWORD
+                  key: SQL_MIGRATION_PASSWORD
             - name: SQL_DB_NAME
               value: cloud107
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: db-bootstrap
+          configMap:
+            name: cloud107-db-bootstrap
+            defaultMode: 0444
+        - name: tmp
+          emptyDir: {}
