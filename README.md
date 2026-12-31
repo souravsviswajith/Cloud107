@@ -436,7 +436,7 @@ These commands run the configured lint, test, and production build tasks. A succ
 | Layer | Language | Runtime / framework | Technology |
 |---|---|---|---|
 | Web | TypeScript · HTML · CSS | React 19 · Vite 6 | Browser |
-| API | TypeScript | Node.js 22 · Express 4 | HTTP / JSON |
+| API | TypeScript | Node.js 24 · Express 4 | HTTP / JSON |
 | Validation | TypeScript | Zod | API validation |
 | Database | SQL | PostgreSQL 15 · Drizzle | SQL |
 | Core / planner | C# | .NET 8 | Authenticated internal planning service |
