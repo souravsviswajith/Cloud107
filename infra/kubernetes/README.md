@@ -8,7 +8,7 @@ The Kubernetes manifests describe a deployment topology for Cloud107 and the int
 - Database migration Job
 - Cloud107 API Deployment and Service
 - Core107 planner Deployment and internal Service
-- NetworkPolicy restricting planner ingress to Cloud107 pods
+- NetworkPolicies restricting PostgreSQL and planner ingress to the Cloud107 API/migration pods
 
 The planner listens on the pod network interface but is not exposed through an external LoadBalancer or NodePort. The shared secret is required in addition to the network boundary.
 
@@ -16,7 +16,7 @@ The planner listens on the pod network interface but is not exposed through an e
 
 - Kubernetes cluster with a CNI that enforces NetworkPolicy
 - kubectl and Kustomize support
-- Cloud107 application image built and published as cloud107:1.0.7
+- Cloud107 application image built and published as cloud107:1.0.7 (replace the mutable example tag with an immutable digest for production)
 - Core107 planner image built from Core107/Dockerfile and published as cloud107-core107-planner:1.0.7
 - Firebase project with Google sign-in enabled and Firestore configured
 
@@ -33,13 +33,13 @@ Create a secret with real values. Do not put real credentials into a manifest or
 ```bash
 kubectl -n cloud107 create secret generic cloud107-secrets \
   --from-literal=SQL_ADMIN_PASSWORD='REPLACE_WITH_DATABASE_ADMIN_PASSWORD' \
-  --from-literal=SQL_PASSWORD='REPLACE_WITH_APPLICATION_DATABASE_PASSWORD' \
+  --from-literal=SQL_MIGRATION_PASSWORD='REPLACE_WITH_DISTINCT_MIGRATION_PASSWORD' \\\n  --from-literal=SQL_PASSWORD='REPLACE_WITH_DISTINCT_APPLICATION_PASSWORD' \\
   --from-literal=FIREBASE_API_KEY='YOUR_FIREBASE_WEB_API_KEY' \
   --from-literal=FIREBASE_PROJECT_ID='YOUR_FIREBASE_PROJECT_ID' \
   --from-literal=C107_PLANNER_SHARED_SECRET='REPLACE_WITH_RANDOM_32_BYTE_OR_LONGER_SECRET'
 ```
 
-Use a different value for the database passwords and planner shared secret. The planner secret must contain at least 32 random bytes. The Firebase Web API key and Project ID are project configuration values; do not use a service-account private key in the browser.
+Use three distinct database passwords: PostgreSQL administrator, migration role, and application role. The administrator credential is used only by the bootstrap init container; the migration Job uses the migration role; the API uses the application role. The bootstrap ConfigMap creates these roles idempotently and grants the application role only table/sequence access. Use a separate planner secret with at least 32 random bytes. The Firebase Web API key and Project ID are project configuration values; do not use a service-account private key in the browser.
 
 ## Deploy
 
