@@ -14,7 +14,12 @@ workspacesRouter.use(requireAuth);
 
 // Validation schema for creating a workspace
 const createWorkspaceSchema = z.object({
-  name: z.string().min(1, 'Workspace name is required').max(100),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Workspace name is required')
+    .max(100)
+    .regex(/^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,99}$/, 'Workspace name contains unsupported characters'),
 });
 
 workspacesRouter.get('/', async (req, res, next) => {
