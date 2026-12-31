@@ -65,7 +65,7 @@ aiRouter.post('/chat', requireAuth, async (req, res) => {
   if (!providers.length) {
     res.status(503).json({
       error:
-        'No AI provider configured. Set GLM_API_KEY or configure an explicit fallback provider.',
+        'No AI provider is fully configured. Set a provider API key and positive input/output USD-per-million rates.',
     });
     return;
   }
