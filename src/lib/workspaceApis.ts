@@ -89,10 +89,12 @@ export function getPickerOrigin(loc: {
   origin: string;
   ancestorOrigins?: { length: number; [index: number]: string };
 }): string {
-  if (loc.ancestorOrigins && loc.ancestorOrigins.length > 0) {
-    return loc.ancestorOrigins[loc.ancestorOrigins.length - 1];
+  const origin = new URL(loc.origin);
+  if (origin.protocol !== 'https:' && origin.protocol !== 'http:') {
+    throw new Error('Google Picker requires an HTTP(S) application origin.');
   }
-  return loc.origin;
+  // Google Picker must be bound to this application origin, never a parent frame.
+  return origin.origin;
 }
 
 export function parseCsvGrid(text: string): string[][] {
@@ -299,12 +301,20 @@ export async function trashGmailMessage(accessToken: string, messageId: string):
 
 interface GooglePickerGlobal {
   gapi?: {
-    load: (api: string, callback: () => void) => void;
+    load: (
+      api: string,
+      options: {
+        callback: () => void;
+        onerror?: () => void;
+        ontimeout?: () => void;
+        timeout?: number;
+      },
+    ) => void;
   };
   google?: {
     picker?: {
       ViewId: { DOCS: unknown };
-      Action: { PICKED: string; CANCEL: string };
+      Action: { PICKED: string; CANCEL: string; ERROR?: string; HIDE?: string };
       PickerBuilder: new () => {
         addView: (view: unknown) => GooglePickerBuilder;
         setOAuthToken: (token: string) => GooglePickerBuilder;
@@ -337,62 +347,126 @@ function loadGooglePickerApi(): Promise<void> {
     return Promise.reject(new Error('Google Picker is only available in browser contexts.'));
   }
   const win = window as unknown as GooglePickerGlobal;
-  if (win.google?.picker) {
-    return Promise.resolve();
-  }
-  if (!pickerScriptPromise) {
-    pickerScriptPromise = new Promise((resolve, reject) => {
-      const script = document.createElement('script');
+  if (win.google?.picker) return Promise.resolve();
+  if (pickerScriptPromise) return pickerScriptPromise;
+
+  pickerScriptPromise = new Promise((resolve, reject) => {
+    let settled = false;
+    const timeoutId = window.setTimeout(() => {
+      fail(new Error('Timed out while loading Google Picker.'));
+    }, 15_000);
+
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
+      resolve();
+    };
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
+      pickerScriptPromise = null;
+      reject(error);
+    };
+    const loadPickerModule = () => {
+      if (!win.gapi) {
+        fail(new Error('Google API loader did not initialize.'));
+        return;
+      }
+      try {
+        win.gapi.load('picker', {
+          callback: finish,
+          onerror: () => fail(new Error('Google Picker module failed to load.')),
+          ontimeout: () => fail(new Error('Google Picker module load timed out.')),
+          timeout: 10_000,
+        });
+      } catch {
+        fail(new Error('Google Picker module failed to initialize.'));
+      }
+    };
+
+    let script = document.getElementById('c107-google-picker-api') as HTMLScriptElement | null;
+    if (!script) {
+      script = document.createElement('script');
+      script.id = 'c107-google-picker-api';
       script.src = 'https://apis.google.com/js/api.js';
       script.async = true;
       script.defer = true;
-      script.onload = () => {
-        if (!win.gapi) {
-          reject(new Error('Google API loader did not initialize.'));
-          return;
-        }
-        win.gapi.load('picker', () => resolve());
-      };
-      script.onerror = () => {
-        pickerScriptPromise = null;
-        reject(new Error('Failed to load Google Picker script.'));
-      };
-      document.head.appendChild(script);
+    }
+
+    script.addEventListener('load', loadPickerModule, { once: true });
+    script.addEventListener('error', () => fail(new Error('Failed to load Google Picker script.')), {
+      once: true,
     });
-  }
+    if (!script.isConnected) document.head.appendChild(script);
+  });
+
   return pickerScriptPromise;
 }
 
 export async function openGooglePicker(accessToken: string): Promise<DriveFileItem | null> {
+  if (!accessToken.trim()) throw new Error('A Google access token is required.');
   await loadGooglePickerApi();
   const win = window as unknown as GooglePickerGlobal;
   const pickerApi = win.google?.picker;
-  if (!pickerApi) {
-    throw new Error('Google Picker API is unavailable.');
-  }
+  if (!pickerApi) throw new Error('Google Picker API is unavailable.');
 
   const pickerOrigin = getPickerOrigin(window.location);
 
-  return new Promise((resolve) => {
-    const picker = new pickerApi.PickerBuilder()
-      .addView(pickerApi.ViewId.DOCS)
-      .setOAuthToken(accessToken)
-      .setOrigin(pickerOrigin)
-      .setCallback((data: GooglePickerResponse) => {
-        if (data.action === pickerApi.Action.PICKED && data.docs && data.docs.length > 0) {
-          const doc = data.docs[0];
-          resolve({
-            id: doc.id,
-            name: doc.name,
-            mimeType: doc.mimeType,
-            webViewLink: doc.url,
-          });
-        } else if (data.action === pickerApi.Action.CANCEL) {
-          resolve(null);
-        }
-      })
-      .build();
+  return new Promise((resolve, reject) => {
+    let picker: { setVisible: (visible: boolean) => void } | null = null;
+    let settled = false;
+    const timeoutId = window.setTimeout(() => finish(null), 5 * 60 * 1000);
 
-    picker.setVisible(true);
+    const finish = (result: DriveFileItem | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
+      try {
+        picker?.setVisible(false);
+      } catch {
+        // The Picker may already have closed itself.
+      }
+      resolve(result);
+    };
+
+    try {
+      picker = new pickerApi.PickerBuilder()
+        .addView(pickerApi.ViewId.DOCS)
+        .setOAuthToken(accessToken)
+        .setOrigin(pickerOrigin)
+        .setCallback((data: GooglePickerResponse) => {
+          if (data.action === pickerApi.Action.PICKED) {
+            const doc = data.docs?.[0];
+            finish(
+              doc
+                ? {
+                    id: doc.id,
+                    name: doc.name,
+                    mimeType: doc.mimeType,
+                    webViewLink: doc.url,
+                  }
+                : null,
+            );
+            return;
+          }
+
+          if (
+            data.action === pickerApi.Action.CANCEL ||
+            data.action === pickerApi.Action.ERROR ||
+            data.action === pickerApi.Action.HIDE
+          ) {
+            finish(null);
+          }
+        })
+        .build();
+
+      picker.setVisible(true);
+    } catch (error) {
+      settled = true;
+      window.clearTimeout(timeoutId);
+      reject(error instanceof Error ? error : new Error('Failed to open Google Picker.'));
+    }
   });
 }
