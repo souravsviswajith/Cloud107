@@ -152,13 +152,15 @@ API boundary
     protected operation
 ```
 
-Authentication and authorization are part of the Cloud107 API boundary.
+Browser users authenticate with Firebase Authentication. The API validates Firebase ID-token signature and claims against Google's published Secure Token certificates, including the project audience, issuer, subject, expiry, issue time, and authentication time.
 
-**Note:** Detailed protection claims should come from the corresponding implemented authentication and authorization components. An authentication-related UI element does not by itself prove that an API operation is protected.
+The API applies verified authentication middleware to protected v1 route groups. Only health and Firebase client configuration are intentionally public bootstrap endpoints. Workload and execution repositories also apply user ownership predicates; a valid identity alone does not grant access to another user's records.
 
-**Expected result:** Only implemented authentication/authorization controls should be documented as enforced behavior.
+Unsigned development tokens, client-generated local operator tokens, and simulated WebAuthn tokens are rejected. The UI no longer automatically creates a local administrator identity after sign-out.
 
-**Reference:** [OWASP Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html) · [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)
+**Important:** This repository uses a small Node.js Crypto-based verifier. Firebase's Admin SDK remains the preferred maintained abstraction when it is introduced with a committed dependency lockfile; any replacement must preserve the same fail-closed claim validation and tests.
+
+**Reference:** [Firebase ID-token verification](https://firebase.google.com/docs/auth/admin/verify-id-tokens) · [Node.js Crypto](https://nodejs.org/api/crypto.html) · [OWASP Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html) · [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)
 
 ### 6. Secret configuration
 
@@ -177,9 +179,10 @@ Cloud107 process
 Examples include:
 
 - database passwords
-- `C107_AUTH_SECRET`
+- `C107_PLANNER_SHARED_SECRET` for the private API-to-planner channel
+- Firebase project configuration
 - provider API keys
-- signing keys
+- `C107_UPDATE_ED25519_PUBLIC_KEY` and `C107_UPDATE_KEY_ID` (public verification configuration only)
 
 **Note:** Do not place real credentials, signing keys, API keys, or production secrets in the repository.
 
@@ -223,7 +226,7 @@ Activation
 npm run c107:update
 ```
 
-**Note:** Universal Update Management performs provenance, Ed25519 signature, SHA-256 artifact, and compatibility checks before activation. Failures after checkpoint creation use the rollback path.
+**Note:** The C# updater verifies a canonicalized release manifest using Ed25519 (NSec.Cryptography), checks each artifact's declared size and SHA-256 digest, constrains staged paths to the staging root, and uses same-volume directory replacement for activation. A missing or invalid trusted public key fails verification. The signing private key must remain outside the runtime.
 
 **Expected result:** An update that fails its configured verification or validation stages does not proceed as a successful activation.
 
@@ -275,4 +278,6 @@ The local provider does not currently demonstrate per-workload user identity, fi
 
 ### 10. Workspace Runtime policy enforcement
 
-The Workspace Runtime policy engine currently enforces application allow/deny rules only. It rejects CPU, RAM, and idle-time policy keys because those controls are not backed by operating-system enforcement in this runtime. Unknown actions fail closed.
+The Workspace Runtime policy engine currently enforces application allow/deny rules only. An empty allowlist denies all application launches; it no longer disables the allowlist. It rejects CPU, RAM, and idle-time policy keys because those controls are not backed by operating-system enforcement in this runtime. Unknown actions fail closed.
+
+The desktop agent and Workspace Runtime require configured credentials, WSS for non-loopback endpoints, and HMAC-authenticated inbound control messages. The corresponding server-side WebSocket endpoint and HMAC-signing implementation are not present in this repository snapshot. Do not enable remote agent control in production until that server counterpart exists and passes integration tests.
