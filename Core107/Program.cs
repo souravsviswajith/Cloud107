@@ -11,7 +11,7 @@ if (string.IsNullOrWhiteSpace(plannerSecret) || Encoding.UTF8.GetByteCount(plann
 var builder = WebApplication.CreateBuilder(args);
 // The planner is an internal control-plane service. Bind to loopback by default;
 // remote deployments must expose it through an authenticated TLS reverse proxy.
-builder.WebHost.UseUrls("http://127.0.0.1:5107");
+builder.WebHost.UseUrls(Environment.GetEnvironmentVariable("C107_PLANNER_BIND") ?? "http://127.0.0.1:5107");
 builder.Services.AddSingleton<ExecutionPlanner>();
 
 var app = builder.Build();
