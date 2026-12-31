@@ -12,7 +12,7 @@ new_secret() { openssl rand -hex 32; }
 read_env() { awk -F= -v key="$1" '$1 == key { sub(/^[^=]*=/, ""); print; exit }' .env 2>/dev/null || true; }
 set_env() {
   local key="$1" value="$2" tmp
-  tmp="$(mktemp)"
+  tmp="$(mktemp .env.tmp.XXXXXX)"
   awk -F= -v key="$key" -v value="$value" '
     BEGIN { found=0 }
     $1 == key { print key "=" value; found=1; next }
@@ -27,6 +27,7 @@ command -v docker >/dev/null 2>&1 || fail "Docker is not installed. Install Dock
 docker info >/dev/null 2>&1 || fail "Docker Engine is not running. Start Docker and run setup again."
 command -v openssl >/dev/null 2>&1 || fail "OpenSSL is required to generate local secrets."
 
+if [[ -L .env ]]; then fail ".env must be a regular file, not a symlink."; fi
 if [[ ! -f .env ]]; then
   umask 077
   printf 'SQL_ADMIN_PASSWORD=%s\n' "$(new_secret)" > .env
