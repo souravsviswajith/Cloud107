@@ -46,6 +46,7 @@ public sealed class SignedArtifactSource : IUpdateSource
 
         if (manifest != null && manifest.Version > currentVersion)
         {
+            UpdateManifestValidator.Validate(manifest, targetChannel);
             return manifest;
         }
 
@@ -68,31 +69,72 @@ public sealed class SignedArtifactSource : IUpdateSource
         IProgress<UpdateProgressReport>? progress = default,
         CancellationToken cancellationToken = default)
     {
-        Directory.CreateDirectory(stagingPath);
+        UpdateManifestValidator.Validate(manifest, manifest.ReleaseChannel);
+        var fullStagingPath = Path.GetFullPath(stagingPath);
+        Directory.CreateDirectory(fullStagingPath);
 
         int totalArtifacts = manifest.Artifacts.Count;
         int completedArtifacts = 0;
 
         foreach (var artifact in manifest.Artifacts)
         {
-            var destinationFile = Path.Combine(stagingPath, artifact.RelativeFilePath);
-            var parentDir = Path.GetDirectoryName(destinationFile);
-            if (!string.IsNullOrEmpty(parentDir))
-            {
-                Directory.CreateDirectory(parentDir);
-            }
+            cancellationToken.ThrowIfCancellationRequested();
+            var destinationFile = UpdateManifestValidator.ResolveContainedPath(
+                fullStagingPath,
+                artifact.RelativeFilePath);
+            var parentDir = Path.GetDirectoryName(destinationFile)
+                ?? throw new InvalidDataException("Artifact destination directory is invalid.");
+            Directory.CreateDirectory(parentDir);
 
-            var artifactUri = new Uri(CanonicalOrigin, $"artifacts/v{manifest.Version}/{artifact.RelativeFilePath}");
-            using var response = await _httpClient.GetAsync(artifactUri, cancellationToken);
+            var escapedPath = string.Join(
+                "/",
+                artifact.RelativeFilePath.Split('/').Select(Uri.EscapeDataString));
+            var artifactUri = new Uri(
+                CanonicalOrigin,
+                $"artifacts/v{manifest.Version}/{escapedPath}");
+            using var response = await _httpClient.GetAsync(
+                artifactUri,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
             response.EnsureSuccessStatusCode();
 
+            if (response.Content.Headers.ContentLength is long contentLength &&
+                contentLength != artifact.FileSizeBytes)
+            {
+                throw new InvalidDataException($"Artifact size mismatch for {artifact.RelativeFilePath}.");
+            }
+
             await using var remoteStream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            await using var localStream = new FileStream(destinationFile, FileMode.Create, FileAccess.Write, FileShare.None);
-            await remoteStream.CopyToAsync(localStream, cancellationToken);
+            await using var localStream = new FileStream(
+                destinationFile,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                81920,
+                FileOptions.Asynchronous | FileOptions.WriteThrough);
+
+            var buffer = new byte[81920];
+            long bytesWritten = 0;
+            int bytesRead;
+            while ((bytesRead = await remoteStream.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                bytesWritten += bytesRead;
+                if (bytesWritten > artifact.FileSizeBytes)
+                {
+                    throw new InvalidDataException($"Artifact exceeds declared size: {artifact.RelativeFilePath}.");
+                }
+
+                await localStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
+            }
+
+            if (bytesWritten != artifact.FileSizeBytes)
+            {
+                throw new InvalidDataException($"Artifact size mismatch for {artifact.RelativeFilePath}.");
+            }
 
             completedArtifacts++;
             var pct = (double)completedArtifacts / totalArtifacts * 100.0;
-            progress?.Report(new UpdateProgressReport(pct, $"Staged {artifact.RelativeFilePath}", completedArtifacts, totalArtifacts));
+            progress?.Report(new UpdateProgressReport(pct, $"Staged {artifact.RelativeFilePath}", bytesWritten, artifact.FileSizeBytes));
         }
     }
 }
