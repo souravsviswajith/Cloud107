@@ -1,7 +1,9 @@
-import { createHash } from 'node:crypto';
-import { copyFile, mkdir, access } from 'node:fs/promises';
-import { join } from 'node:path';
-import type { ArtifactReference } from './artifact';
+import { createHash, randomUUID } from 'node:crypto';
+import { access, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { artifactReferenceSchema, type ArtifactReference } from './artifact';
+
+const MAX_ARTIFACT_BYTES = 512 * 1024 * 1024;
 
 export interface ArtifactStore {
   get(ref: ArtifactReference): Promise<Buffer>;
@@ -10,15 +12,42 @@ export interface ArtifactStore {
 }
 
 export class FileSystemArtifactStore implements ArtifactStore {
-  constructor(private readonly root: string) {}
+  private readonly root: string;
+
+  constructor(root: string) {
+    this.root = resolve(root);
+  }
 
   private pathFor(ref: ArtifactReference): string {
-    return join(this.root, ref.id, ref.version, ref.hash.replace(/^sha256:/, ''));
+    const validated = artifactReferenceSchema.parse(ref);
+    const destination = resolve(
+      this.root,
+      validated.id,
+      validated.version,
+      validated.hash.slice('sha256:'.length),
+    );
+    const relativePath = relative(this.root, destination);
+    if (
+      relativePath === '' ||
+      relativePath === '..' ||
+      relativePath.startsWith(`..${sep}`) ||
+      isAbsolute(relativePath)
+    ) {
+      throw new Error('Artifact storage path escapes configured root');
+    }
+    return destination;
   }
 
   async get(ref: ArtifactReference): Promise<Buffer> {
-    const { readFile } = await import('node:fs/promises');
-    return readFile(this.pathFor(ref));
+    const data = await readFile(this.pathFor(ref));
+    if (data.byteLength > MAX_ARTIFACT_BYTES) {
+      throw new Error('Artifact exceeds maximum permitted size');
+    }
+    const actual = `sha256:${createHash('sha256').update(data).digest('hex')}`;
+    if (actual.toLowerCase() !== ref.hash.toLowerCase()) {
+      throw new Error('Stored artifact failed integrity verification');
+    }
+    return data;
   }
 
   async exists(ref: ArtifactReference): Promise<boolean> {
@@ -31,15 +60,25 @@ export class FileSystemArtifactStore implements ArtifactStore {
   }
 
   async put(ref: ArtifactReference, sourcePath: string): Promise<void> {
-    const { readFile } = await import('node:fs/promises');
+    const destination = this.pathFor(ref);
     const data = await readFile(sourcePath);
+    if (data.byteLength > MAX_ARTIFACT_BYTES) {
+      throw new Error('Artifact exceeds maximum permitted size');
+    }
     const actual = `sha256:${createHash('sha256').update(data).digest('hex')}`;
     if (actual.toLowerCase() !== ref.hash.toLowerCase()) {
       throw new Error(`Artifact hash mismatch: expected ${ref.hash}, computed ${actual}`);
     }
 
-    const destination = this.pathFor(ref);
-    await mkdir(join(this.root, ref.id, ref.version), { recursive: true });
-    await copyFile(sourcePath, destination);
+    const directory = resolve(destination, '..');
+    await mkdir(directory, { recursive: true });
+    const temporaryPath = `${destination}.tmp-${randomUUID()}`;
+    try {
+      await writeFile(temporaryPath, data, { flag: 'wx', mode: 0o600 });
+      await rename(temporaryPath, destination);
+    } catch (error) {
+      await import('node:fs/promises').then(({ rm }) => rm(temporaryPath, { force: true }));
+      throw error;
+    }
   }
 }
