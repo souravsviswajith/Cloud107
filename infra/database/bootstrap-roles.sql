@@ -9,7 +9,7 @@ SELECT format('CREATE ROLE cloud107_app LOGIN PASSWORD %L', :'app_password')
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cloud107_app') \gexec;
 SELECT format('ALTER ROLE cloud107_app WITH LOGIN PASSWORD %L', :'app_password') \gexec;
 
-GRANT CONNECT ON DATABASE cloud107 TO cloud107_migrator, cloud107_app;
+GRANT CONNECT ON DATABASE :"database_name" TO cloud107_migrator, cloud107_app;
 ALTER SCHEMA public OWNER TO cloud107_migrator;
 GRANT USAGE, CREATE ON SCHEMA public TO cloud107_migrator;
 GRANT USAGE ON SCHEMA public TO cloud107_app;
