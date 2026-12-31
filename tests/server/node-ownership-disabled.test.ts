@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { nodesRouter } from '../../src/server/routes/v1/nodes';
 import { workloadsRouter } from '../../src/server/routes/v1/workloads';
+import billingRouter from '../../src/server/routes/v1/billing';
 import { requestContextMiddleware } from '../../src/server/middleware/context';
 
 describe('node ownership security boundary', () => {
@@ -16,6 +17,7 @@ describe('node ownership security boundary', () => {
     app.use(express.json());
     app.use('/nodes', nodesRouter);
     app.use('/workloads', workloadsRouter);
+    app.use('/billing', billingRouter);
 
     server = await new Promise<Server>((resolve) => {
       const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
@@ -41,6 +43,11 @@ describe('node ownership security boundary', () => {
     expect(list.status).toBe(501);
     expect(register.status).toBe(501);
     expect((await list.json()).error.code).toBe('NODE_OWNERSHIP_NOT_IMPLEMENTED');
+  });
+
+  it('disables tenant-unsafe billing queries', async () => {
+    const response = await fetch(`${baseUrl}/billing?nodeId=unowned-node`);
+    expect(response.status).toBe(501);
   });
 
   it('disables node-targeted deployment, inspection, and log retrieval', async () => {
