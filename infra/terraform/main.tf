@@ -3,10 +3,35 @@ provider "aws" {
 }
 
 variable "region" {
+  type    = string
   default = "us-east-1"
 }
 
-# VPC and Networking
+variable "streaming_ingress_cidr" {
+  type        = string
+  description = "Trusted client or relay CIDR allowed to reach the streaming UDP ports."
+
+  validation {
+    condition     = can(cidrhost(var.streaming_ingress_cidr, 0)) && var.streaming_ingress_cidr != "0.0.0.0/0"
+    error_message = "streaming_ingress_cidr must be a valid, non-publicly-open CIDR; 0.0.0.0/0 is not allowed."
+  }
+}
+
+variable "streaming_udp_from_port" {
+  type    = number
+  default = 50000
+}
+
+variable "streaming_udp_to_port" {
+  type    = number
+  default = 50100
+
+  validation {
+    condition     = var.streaming_udp_to_port >= var.streaming_udp_from_port && (var.streaming_udp_to_port - var.streaming_udp_from_port) <= 1000
+    error_message = "The streaming UDP range must be ordered and contain no more than 1001 ports."
+  }
+}
+
 resource "aws_vpc" "cloud_workspace_vpc" {
   cidr_block           = "10.0.0.0/16"
   enable_dns_hostnames = true
@@ -17,7 +42,27 @@ resource "aws_vpc" "cloud_workspace_vpc" {
   }
 }
 
-# Subnets
+resource "aws_internet_gateway" "cloud_workspace_igw" {
+  vpc_id = aws_vpc.cloud_workspace_vpc.id
+
+  tags = {
+    Name = "cloud-workspace-igw"
+  }
+}
+
+resource "aws_route_table" "public" {
+  vpc_id = aws_vpc.cloud_workspace_vpc.id
+
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.cloud_workspace_igw.id
+  }
+
+  tags = {
+    Name = "cloud-workspace-public-routes"
+  }
+}
+
 resource "aws_subnet" "public_subnets" {
   count                   = 2
   vpc_id                  = aws_vpc.cloud_workspace_vpc.id
@@ -29,25 +74,66 @@ resource "aws_subnet" "public_subnets" {
   }
 }
 
-# Security Group for VMs
+resource "aws_route_table_association" "public" {
+  count          = length(aws_subnet.public_subnets)
+  subnet_id      = aws_subnet.public_subnets[count.index].id
+  route_table_id = aws_route_table.public.id
+}
+
 resource "aws_security_group" "vm_sg" {
   name        = "cloud-workspace-vm-sg"
-  description = "Security Group for Windows Workstations"
+  description = "Restricted ingress and required outbound services for Cloud Emulation VMs"
   vpc_id      = aws_vpc.cloud_workspace_vpc.id
 
-  # WebRTC UDP Ports
   ingress {
-    from_port   = 50000
-    to_port     = 60000
+    description = "WebRTC media UDP from trusted client or relay CIDR"
+    from_port   = var.streaming_udp_from_port
+    to_port     = var.streaming_udp_to_port
+    protocol    = "udp"
+    cidr_blocks = [var.streaming_ingress_cidr]
+  }
+
+  egress {
+    description = "HTTPS for operating-system and application updates"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    description = "STUN/TURN media negotiation"
+    from_port   = 3478
+    to_port     = 3490
     protocol    = "udp"
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  # Outbound access for updates/downloads
   egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    description = "DNS over UDP to VPC resolver"
+    from_port   = 53
+    to_port     = 53
+    protocol    = "udp"
+    cidr_blocks = [aws_vpc.cloud_workspace_vpc.cidr_block]
+  }
+
+  egress {
+    description = "DNS over TCP to VPC resolver"
+    from_port   = 53
+    to_port     = 53
+    protocol    = "tcp"
+    cidr_blocks = [aws_vpc.cloud_workspace_vpc.cidr_block]
+  }
+
+  egress {
+    description = "AWS Time Sync Service"
+    from_port   = 123
+    to_port     = 123
+    protocol    = "udp"
+    cidr_blocks = ["169.254.169.123/32"]
+  }
+
+  tags = {
+    Name = "cloud-workspace-vm-sg"
   }
 }
