@@ -1,15 +1,19 @@
 <powershell>
-# Enable WinRM
+$ErrorActionPreference = 'Stop'
+$PackerSourceCidr = '${packer_source_cidr}'
+if ([string]::IsNullOrWhiteSpace($PackerSourceCidr)) { throw 'packer_source_cidr must be supplied.' }
 winrm quickconfig -q
 winrm set winrm/config/winrs '@{MaxMemoryPerShellMB="2048"}'
 winrm set winrm/config '@{MaxTimeoutms="1800000"}'
-winrm set winrm/config/service '@{AllowUnencrypted="true"}'
-winrm set winrm/config/service/auth '@{Basic="true"}'
-
-# Set up WinRM Firewall rule
-New-NetFirewallRule -Name "WinRM-HTTP" -DisplayName "Windows Remote Management (HTTP-In)" -Profile Any -Direction Inbound -Action Allow -Protocol TCP -LocalPort 5985
-New-NetFirewallRule -Name "WinRM-HTTPS" -DisplayName "Windows Remote Management (HTTPS-In)" -Profile Any -Direction Inbound -Action Allow -Protocol TCP -LocalPort 5986
-
-# Restart WinRM service
-Restart-Service winrm
+winrm set winrm/config/service '@{AllowUnencrypted="false"}'
+winrm set winrm/config/client '@{AllowUnencrypted="false"}'
+winrm set winrm/config/service/auth '@{Basic="false"}'
+winrm set winrm/config/client/auth '@{Basic="false"}'
+winrm set winrm/config/service/auth '@{Negotiate="true"}'
+winrm set winrm/config/service/auth '@{Kerberos="true"}'
+winrm set winrm/config/service/auth '@{CredSSP="false"}'
+Get-NetFirewallRule -DisplayGroup 'Windows Remote Management' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
+New-NetFirewallRule -Name 'Cloud107-Packer-WinRM' -DisplayName 'Cloud107 Packer WinRM (restricted source)' -Profile Any -Direction Inbound -Action Allow -Protocol TCP -LocalPort 5985 -RemoteAddress $PackerSourceCidr
+Set-Service -Name WinRM -StartupType Automatic
+Restart-Service -Name WinRM
 </powershell>
