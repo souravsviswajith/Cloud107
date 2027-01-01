@@ -37,7 +37,7 @@
     "morgan": "^1.11.0",
     "motion": "^12.23.24",
     "pg": "^8.22.0",
-    "react": "^19.0.1",
+    "react": "^19.3.1",
     "react-dom": "^19.0.1",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
