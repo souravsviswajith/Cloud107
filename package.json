@@ -42,7 +42,7 @@
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "uuid": "^14.0.1",
-    "vite": "^6.4.6",
+    "vite": "^8.4.6",
     "zod": "^4.6.6"
   },
   "devDependencies": {
@@ -67,7 +67,7 @@
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
     "typescript-eslint": "^8.77.0",
-    "vite": "^6.4.6",
+    "vite": "^8.4.6",
     "vitest": "^4.1.12"
   },
   "overrides": {
