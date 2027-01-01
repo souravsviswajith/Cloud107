@@ -14,11 +14,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "D:\\git repo clone dir\\Cloud107\\Core107\\Core107.csproj",
+      "projectUniqueName": "D:\\Projects\\Cloud107\\Core107\\Core107.csproj",
       "projectName": "Core107",
-      "projectPath": "D:\\git repo clone dir\\Cloud107\\Core107\\Core107.csproj",
+      "projectPath": "D:\\Projects\\Cloud107\\Core107\\Core107.csproj",
       "packagesPath": "D:\\DevTools\\nuget-packages",
-      "outputPath": "D:\\git repo clone dir\\Cloud107\\Core107\\obj\\",
+      "outputPath": "D:\\Projects\\Cloud107\\Core107\\obj\\",
       "projectStyle": "PackageReference",
       "fallbackFolders": [
         "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
