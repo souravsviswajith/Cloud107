@@ -58,7 +58,7 @@
     "@types/pg": "^8.20.0",
     "@types/uuid": "^11.0.0",
     "autoprefixer": "^10.4.21",
-    "esbuild": "^0.28.1",
+    "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
     "globals": "^17.7.0",
     "jsdom": "^29.1.1",
