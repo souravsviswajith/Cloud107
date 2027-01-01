@@ -20,11 +20,11 @@ export default defineConfig(() => ({
     },
   },
   server: {
-    host: process.env.C107_VITE_HOST || '127.0.0.1',
+    host: '127.0.0.1',
     port: 3000,
     allowedHosts: readAllowedHosts(),
     // HMR is disabled in AI Studio via DISABLE_HMR env var.
-    hmr: process.env.DISABLE_HMR !== 'true',
+    hmr: false,
     // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
     watch: process.env.DISABLE_HMR === 'true' ? null : {},
   },
